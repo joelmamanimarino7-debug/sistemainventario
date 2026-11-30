@@ -59,6 +59,13 @@ function migrar(db: Database.Database) {
     if (!cols.includes("caja_id")) db.exec(`ALTER TABLE ${tabla} ADD COLUMN caja_id INTEGER REFERENCES cajas(id)`);
   }
   db.exec("CREATE INDEX IF NOT EXISTS idx_ventas_caja ON ventas(caja_id)");
+
+  // Módulo de tallas y colores.
+  const colsProductos = (db.prepare("PRAGMA table_info(productos)").all() as { name: string }[]).map((c) => c.name);
+  if (!colsProductos.includes("talla")) db.exec("ALTER TABLE productos ADD COLUMN talla TEXT");
+  if (!colsProductos.includes("grupo_id"))
+    db.exec("ALTER TABLE productos ADD COLUMN grupo_id INTEGER REFERENCES grupos_variantes(id)");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_productos_grupo ON productos(grupo_id)");
   db.exec("CREATE INDEX IF NOT EXISTS idx_devoluciones_caja ON devoluciones(caja_id)");
 }
 

@@ -47,3 +47,32 @@ export function guardarNegocio(datos: Negocio) {
     for (const [campo, clave] of Object.entries(CLAVES) as [keyof Negocio, string][]) ins.run(clave, datos[campo].trim());
   })();
 }
+
+// ---------- Módulos por tipo de negocio ----------
+// Funciones que se activan solo para los negocios que las necesitan, para no llenar de opciones
+// a los demás. Se guardan en la misma tabla configuracion ("1" = activo).
+
+export type Modulos = {
+  /** Tallas y colores (ropa, calzado): crear una prenda con todas sus tallas y colores de una vez. */
+  tallas: boolean;
+};
+
+const CLAVES_MODULOS: Record<keyof Modulos, string> = { tallas: "modulo_tallas" };
+
+export function obtenerModulos(): Modulos {
+  const filas = db
+    .prepare(`SELECT clave, valor FROM configuracion WHERE clave IN (${Object.values(CLAVES_MODULOS).map(() => "?").join(",")})`)
+    .all(...Object.values(CLAVES_MODULOS)) as { clave: string; valor: string | null }[];
+  const activos = new Set(filas.filter((f) => f.valor === "1").map((f) => f.clave));
+  return { tallas: activos.has(CLAVES_MODULOS.tallas) };
+}
+
+export function guardarModulos(modulos: Modulos) {
+  const ins = db.prepare(
+    "INSERT INTO configuracion (clave, valor) VALUES (?, ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor",
+  );
+  db.transaction(() => {
+    for (const [campo, clave] of Object.entries(CLAVES_MODULOS) as [keyof Modulos, string][])
+      ins.run(clave, modulos[campo] ? "1" : "0");
+  })();
+}

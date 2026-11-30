@@ -156,8 +156,10 @@ export function FormUsuario({
 
 export function FormConfiguracion({
   negocio,
+  modulos,
 }: {
   negocio: { nombre: string; direccion: string; telefono: string; nit: string; mensajeTicket: string };
+  modulos: { tallas: boolean };
 }) {
   const { estado, onSubmit, pendiente } = useFormAccion(guardarConfiguracion);
   const c = estado.campos ?? {};
@@ -180,6 +182,19 @@ export function FormConfiguracion({
           <Campo label="Mensaje al pie del ticket" htmlFor="mensajeTicket" className="sm:col-span-2">
             <input id="mensajeTicket" name="mensajeTicket" defaultValue={negocio.mensajeTicket} maxLength={200} className={inputCls} />
           </Campo>
+          <fieldset className="border-t border-gris-100 pt-4 sm:col-span-2">
+            <legend className="mb-1 pt-4 text-sm font-medium text-gris-700">Funciones según el tipo de negocio</legend>
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-gris-200 p-3 text-sm has-[:checked]:border-acento-600 has-[:checked]:bg-acento-50/50">
+              <input type="checkbox" name="modulo_tallas" value="1" defaultChecked={modulos.tallas} className="mt-0.5 accent-acento-700" />
+              <span>
+                <span className="block font-medium text-gris-900">Tallas y colores</span>
+                <span className="block text-gris-500">
+                  Para ropa y calzado. Al registrar un producto puedes crear la prenda con todas sus tallas y colores de una vez,
+                  cada una con su código, su etiqueta y su stock.
+                </span>
+              </span>
+            </label>
+          </fieldset>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gris-100 px-5 py-3">
           {estado.error && (

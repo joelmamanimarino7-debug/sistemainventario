@@ -3,6 +3,7 @@ import { exigirAdmin } from "@/lib/auth";
 import { ProductoForm } from "@/components/ProductoForm";
 import { Encabezado } from "@/components/ui";
 import { listarCatalogo, listarProveedores } from "@/lib/data/catalogos";
+import { obtenerModulos } from "@/lib/negocio";
 
 export const metadata: Metadata = { title: "Nuevo producto" };
 
@@ -15,6 +16,7 @@ export default async function NuevoProductoPage() {
         categorias={listarCatalogo("categorias")}
         marcas={listarCatalogo("marcas")}
         proveedores={listarProveedores()}
+        conTallas={obtenerModulos().tallas}
       />
     </div>
   );

@@ -25,6 +25,7 @@ type Clave =
   | "alto"
   | "unidad_medida"
   | "color"
+  | "talla"
   | "material"
   | "peso"
   | "precio_costo"
@@ -58,6 +59,7 @@ const CAMPOS: Campo[] = [
   { clave: "alto", titulo: "Alto", formato: "cantidad", exportar: (p) => p.alto },
   { clave: "unidad_medida", titulo: "Unidad de medida", alias: ["unidadmedida"], ancho: 16, exportar: (p) => p.unidad_medida },
   { clave: "color", titulo: "Color", exportar: (p) => p.color },
+  { clave: "talla", titulo: "Talla", formato: "texto", exportar: (p) => p.talla },
   { clave: "material", titulo: "Material", exportar: (p) => p.material },
   { clave: "peso", titulo: "Peso (kg)", alias: ["peso", "pesokg"], formato: "cantidad", exportar: (p) => p.peso },
   { clave: "precio_costo", titulo: "Precio de costo", alias: ["preciocosto", "costo"], ancho: 15, formato: "dinero", exportar: (p) => bs(p.precio_costo) },
@@ -208,6 +210,7 @@ type ValoresProducto = {
   alto?: number;
   unidad_medida?: string;
   color?: string;
+  talla?: string;
   material?: string;
   peso?: number;
   precio_costo?: number; // centavos
@@ -280,7 +283,7 @@ export function revisarImportacion(entrada: FilaArchivo[], opciones: { ajustarSt
     const avisos: string[] = [];
     const v: ValoresProducto = {};
 
-    const textos: Clave[] = ["codigo", "codigo_barras", "nombre", "descripcion", "categoria", "marca", "modelo", "proveedor", "color", "material", "ubicacion"];
+    const textos: Clave[] = ["codigo", "codigo_barras", "nombre", "descripcion", "categoria", "marca", "modelo", "proveedor", "color", "talla", "material", "ubicacion"];
     for (const k of textos) {
       const t = texto(d[k]);
       if (t !== undefined) (v as Record<string, unknown>)[k] = t;
@@ -402,7 +405,7 @@ export function aplicarImportacion(
       if (f.accion === "error") continue;
       const v = f.valores;
       const columnas: Record<string, unknown> = {};
-      const copiar = ["codigo_barras", "nombre", "descripcion", "modelo", "unidad", "largo", "ancho", "alto", "unidad_medida", "color", "material", "peso", "precio_costo", "precio_venta", "stock_minimo", "ubicacion", "activo"] as const;
+      const copiar = ["codigo_barras", "nombre", "descripcion", "modelo", "unidad", "largo", "ancho", "alto", "unidad_medida", "color", "talla", "material", "peso", "precio_costo", "precio_venta", "stock_minimo", "ubicacion", "activo"] as const;
       for (const k of copiar) if (v[k] !== undefined) columnas[k] = v[k];
       const cat = catalogo("categorias", v.categoria);
       const mar = catalogo("marcas", v.marca);

@@ -31,6 +31,15 @@ CREATE TABLE IF NOT EXISTS proveedores (
   creado_en  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- Módulo de tallas y colores: agrupa los productos que son la misma prenda en distinta talla o color.
+-- Cada talla/color es un producto normal (con su código, stock y movimientos); el grupo solo los junta.
+CREATE TABLE IF NOT EXISTS grupos_variantes (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  nombre     TEXT    NOT NULL,              -- nombre de la prenda sin talla ni color: «Polera básica»
+  codigo     TEXT    NOT NULL,              -- base de los códigos de cada talla/color: POL01 → POL01-M-NEG
+  creado_en  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 CREATE TABLE IF NOT EXISTS productos (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   codigo          TEXT    NOT NULL UNIQUE COLLATE NOCASE,  -- SKU interno
@@ -47,6 +56,8 @@ CREATE TABLE IF NOT EXISTS productos (
   alto            REAL,
   unidad_medida   TEXT    NOT NULL DEFAULT 'cm',           -- cm, mm, m, pulg
   color           TEXT,
+  talla           TEXT,                                    -- módulo de tallas y colores (ropa, calzado)
+  grupo_id        INTEGER REFERENCES grupos_variantes(id), -- prendas del mismo modelo (tallas/colores)
   material        TEXT,
   peso            REAL,                                    -- en kg
   precio_costo    INTEGER NOT NULL DEFAULT 0,              -- centavos

@@ -17,6 +17,8 @@ export type Producto = {
   alto: number | null;
   unidad_medida: string;
   color: string | null;
+  talla: string | null;
+  grupo_id: number | null;
   material: string | null;
   peso: number | null;
   precio_costo: number;
@@ -32,6 +34,8 @@ export type Producto = {
   marca: string | null;
   categoria: string | null;
   proveedor: string | null;
+  /** Nombre de la prenda sin talla ni color (solo si tiene tallas/colores). */
+  grupo_nombre: string | null;
 };
 
 export type FiltrosProductos = {
@@ -45,11 +49,12 @@ export type FiltrosProductos = {
 export const POR_PAGINA = 50;
 
 const SELECT_BASE = `
-  SELECT p.*, m.nombre AS marca, c.nombre AS categoria, pr.nombre AS proveedor
+  SELECT p.*, m.nombre AS marca, c.nombre AS categoria, pr.nombre AS proveedor, g.nombre AS grupo_nombre
   FROM productos p
   LEFT JOIN marcas m       ON m.id = p.marca_id
   LEFT JOIN categorias c   ON c.id = p.categoria_id
   LEFT JOIN proveedores pr ON pr.id = p.proveedor_id
+  LEFT JOIN grupos_variantes g ON g.id = p.grupo_id
 `;
 
 /** Construye una condición de búsqueda por palabras: cada palabra debe aparecer en algún campo. */
@@ -110,6 +115,18 @@ export function buscarProductos(f: FiltrosProductos): { productos: Producto[]; t
 
 export function obtenerProducto(id: number): Producto | undefined {
   return db.prepare(`${SELECT_BASE} WHERE p.id = ?`).get(id) as Producto | undefined;
+}
+
+/** Las tallas y colores de una prenda (incluye las dadas de baja, para mostrarlas aparte). */
+export type Variante = Pick<Producto, "id" | "codigo" | "talla" | "color" | "stock" | "stock_minimo" | "precio_venta" | "activo">;
+
+export function variantesDeGrupo(grupoId: number): Variante[] {
+  return db
+    .prepare(
+      `SELECT id, codigo, talla, color, stock, stock_minimo, precio_venta, activo
+       FROM productos WHERE grupo_id = ? ORDER BY id`,
+    )
+    .all(grupoId) as Variante[];
 }
 
 /** Versión ligera para los buscadores de Venta y Entrada. */

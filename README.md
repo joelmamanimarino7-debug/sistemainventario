@@ -127,6 +127,16 @@ con la caja cerrada** (Nueva venta ofrece abrirla ahí mismo).
 - Las devoluciones salen de la caja abierta en ese momento, aunque la venta sea de otro día, con el mismo método de
   pago de la venta.
 
+## Tallas y colores (ropa y calzado)
+
+Módulo opcional: se activa en **Configuración → Funciones según el tipo de negocio → Tallas y colores**.
+
+- Al crear un producto aparece la opción **Con tallas y colores**: se escribe el nombre de la prenda («Polera básica»), las tallas (con atajos: ropa XS–XXL, niños, pantalón, calzado) y los colores, y en una tabla cuántas hay de cada una.
+- Se crea **un producto por cada talla y color** («Polera básica · M · Negro»), con su propio código (`POL01-M-NEG`, o `V-00001-M-NEG` si el código se deja vacío), su stock y su historial. Ventas, entradas, ajustes, devoluciones, etiquetas y reportes funcionan igual que con cualquier producto.
+- En la ficha de la prenda se ve la **tabla tallas × colores** con el stock de cada una (rojo = agotado, ámbar = stock bajo), un botón para **agregar más tallas o colores** y otro para **imprimir las etiquetas de todas** (una por prenda en stock).
+- Al editar una talla, por defecto los cambios de nombre, precios, categoría, marca, foto, etc. se aplican a **todas las tallas y colores** de la prenda.
+- El Excel de productos tiene la columna **Talla**.
+
 ## Respaldos
 
 Menú *Administración → Respaldos* (solo administradores). Cada respaldo es un archivo `.zip` con la base de datos

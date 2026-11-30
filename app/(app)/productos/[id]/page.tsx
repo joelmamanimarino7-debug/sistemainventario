@@ -11,7 +11,8 @@ import { Miniatura, urlImagen } from "@/components/Foto";
 import { TablaMovimientos } from "@/components/TablaMovimientos";
 import { Aviso, Dato, Encabezado, Etiqueta, Tarjeta, Vacio } from "@/components/ui";
 import { listarMovimientos } from "@/lib/data/movimientos";
-import { obtenerProducto } from "@/lib/data/productos";
+import { obtenerProducto, variantesDeGrupo } from "@/lib/data/productos";
+import { TallasPrenda } from "@/components/TallasPrenda";
 import { valorCodigoBarras } from "@/lib/etiquetas";
 import { cantidad, dinero, fecha, medidas, nombreUnidad } from "@/lib/format";
 
@@ -31,6 +32,7 @@ export default async function ProductoPage({
   const p = obtenerProducto(Number(id));
   if (!p) notFound();
 
+  const variantes = p.grupo_id ? variantesDeGrupo(p.grupo_id) : [];
   const { movimientos, total } = listarMovimientos({ productoId: p.id, porPagina: 30 });
   const ganancia = p.precio_venta - p.precio_costo;
   const margen = p.precio_venta > 0 ? Math.round((ganancia / p.precio_venta) * 1000) / 10 : 0;
@@ -93,7 +95,13 @@ export default async function ProductoPage({
 
       {(sp.creado || sp.guardado) && (
         <div className="mb-4">
-          <Aviso tipo="ok">{sp.creado ? "Producto registrado correctamente." : "Cambios guardados."}</Aviso>
+          <Aviso tipo="ok">
+            {sp.creado
+              ? Number(sp.creado) > 1
+                ? `Prenda registrada: se crearon ${sp.creado} productos, uno por talla y color.`
+                : "Producto registrado correctamente."
+              : "Cambios guardados."}
+          </Aviso>
         </div>
       )}
 
@@ -130,6 +138,8 @@ export default async function ProductoPage({
         </Tarjeta>
       </div>
 
+      {variantes.length > 0 && <TallasPrenda actualId={p.id} grupoId={p.grupo_id!} variantes={variantes} admin={admin} />}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div className="space-y-6 self-start">
         <Tarjeta className="overflow-hidden">
@@ -156,6 +166,7 @@ export default async function ProductoPage({
             <Dato etiqueta="Proveedor">{p.proveedor}</Dato>
             <Dato etiqueta="Medidas">{medidas(p)}</Dato>
             <Dato etiqueta="Peso">{p.peso != null ? `${cantidad(p.peso)} kg` : null}</Dato>
+            {p.talla && <Dato etiqueta="Talla">{p.talla}</Dato>}
             <Dato etiqueta="Color">{p.color}</Dato>
             <Dato etiqueta="Material">{p.material}</Dato>
             <Dato etiqueta="Ubicación">{p.ubicacion}</Dato>

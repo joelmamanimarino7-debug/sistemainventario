@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { exigirAdmin } from "@/lib/auth";
 import { type EstadoForm } from "@/lib/forms";
-import { guardarNegocio } from "@/lib/negocio";
+import { guardarModulos, guardarNegocio } from "@/lib/negocio";
 
 export async function guardarConfiguracion(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
   await exigirAdmin();
@@ -17,6 +17,7 @@ export async function guardarConfiguracion(_prev: EstadoForm, fd: FormData): Pro
     nit: v("nit", 40),
     mensajeTicket: v("mensajeTicket", 200),
   });
+  guardarModulos({ tallas: fd.get("modulo_tallas") === "1" });
   revalidatePath("/", "layout");
   return { ok: "Configuración guardada." };
 }

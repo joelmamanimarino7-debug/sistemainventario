@@ -9,6 +9,7 @@ import { aCentavos, cantidad, centavosAInput, dinero, nombreUnidad } from "@/lib
 import { CampoCodigoBarras } from "./CampoCodigoBarras";
 import { btnPrimario, btnSecundario, inputCls } from "./estilos";
 import { SelectorFoto } from "./SelectorFoto";
+import { SelectorVariantes } from "./SelectorVariantes";
 import { Aviso, Campo, Tarjeta } from "./ui";
 import { useFormAccion } from "./useFormAccion";
 
@@ -19,13 +20,21 @@ export function ProductoForm({
   categorias,
   marcas,
   proveedores,
+  conTallas = false,
 }: {
   producto?: Producto;
   categorias: Opcion[];
   marcas: Opcion[];
   proveedores: Opcion[];
+  /** Módulo de tallas y colores activo (ropa, calzado). */
+  conTallas?: boolean;
 }) {
   const p = producto;
+  // Nuevo producto: simple o prenda con varias tallas/colores (un producto por combinación).
+  const [variantes, setVariantes] = useState(false);
+  // Editando una talla/color de una prenda.
+  const enGrupo = !!p?.grupo_id;
+  const mostrarTalla = conTallas || !!p?.talla || enGrupo;
   const { estado, onSubmit, pendiente } = useFormAccion(p ? actualizarProducto : crearProducto);
   const err = estado.campos ?? {};
 
@@ -43,6 +52,35 @@ export function ProductoForm({
   return (
     <form onSubmit={onSubmit} className="space-y-6">
       {p && <input type="hidden" name="id" value={p.id} />}
+      {variantes && <input type="hidden" name="con_variantes" value="1" />}
+
+      {!p && conTallas && (
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Tipo de producto">
+          {[
+            { valor: false, titulo: "Producto simple", texto: "Un solo producto con un código y un stock." },
+            { valor: true, titulo: "Con tallas y colores", texto: "Una prenda en varias tallas o colores. Cada una lleva su código y su stock." },
+          ].map((m) => (
+            <label
+              key={m.titulo}
+              className={`cursor-pointer rounded-xl border bg-papel p-3 text-sm ${
+                variantes === m.valor ? "border-acento-600 ring-2 ring-acento-600/20" : "border-gris-200 hover:border-gris-300"
+              }`}
+            >
+              <span className="flex items-center gap-2 font-medium text-gris-900">
+                <input
+                  type="radio"
+                  name="tipo_producto"
+                  checked={variantes === m.valor}
+                  onChange={() => setVariantes(m.valor)}
+                  className="accent-acento-700"
+                />
+                {m.titulo}
+              </span>
+              <span className="mt-1 block pl-6 text-gris-500">{m.texto}</span>
+            </label>
+          ))}
+        </div>
+      )}
 
       <Tarjeta titulo="Identificación">
         <div className="grid gap-5 p-5 md:grid-cols-[200px_minmax(0,1fr)]">
@@ -50,25 +88,57 @@ export function ProductoForm({
           <SelectorFoto actual={p?.imagen} error={err.imagen} />
         </div>
         <div className="grid content-start gap-4 sm:grid-cols-2">
-          <Campo label="Nombre" htmlFor="nombre" requerido error={err.nombre} className="sm:col-span-2">
-            <input id="nombre" name="nombre" defaultValue={p?.nombre} className={inputCls} required autoFocus={!p} />
+          <Campo
+            label={variantes || enGrupo ? "Nombre de la prenda" : "Nombre"}
+            htmlFor="nombre"
+            requerido
+            error={err.nombre}
+            className="sm:col-span-2"
+            ayuda={
+              variantes
+                ? "Sin la talla ni el color: se agregan solos. Ej.: «Polera básica» → «Polera básica · M · Negro»."
+                : enGrupo
+                  ? "Sin la talla ni el color: se agregan solos al nombre."
+                  : undefined
+            }
+          >
+            <input
+              id="nombre"
+              name="nombre"
+              defaultValue={enGrupo ? (p?.grupo_nombre ?? p?.nombre) : p?.nombre}
+              className={inputCls}
+              required
+              autoFocus={!p}
+            />
           </Campo>
           <Campo
-            label="Código / SKU"
+            label={variantes ? "Código de la prenda" : "Código / SKU"}
             htmlFor="codigo"
             error={err.codigo}
-            ayuda={p ? undefined : "Déjalo vacío para generarlo automáticamente."}
+            ayuda={
+              variantes
+                ? "Base de los códigos de cada talla: POL01 → POL01-M-NEG. Vacío = automático."
+                : p
+                  ? undefined
+                  : "Déjalo vacío para generarlo automáticamente."
+            }
           >
             <input id="codigo" name="codigo" defaultValue={p?.codigo} className={inputCls} required={!!p} />
           </Campo>
-          <Campo
-            label="Código de barras"
-            htmlFor="codigo_barras"
-            error={err.codigo_barras}
-            ayuda="Opcional. Escríbelo o léelo con la cámara. Si lo dejas vacío, las etiquetas usan el código interno."
-          >
-            <CampoCodigoBarras valorInicial={p?.codigo_barras ?? ""} productoId={p?.id} />
-          </Campo>
+          {variantes ? (
+            <p className="self-center rounded-lg bg-gris-50 px-3 py-2 text-xs text-gris-500">
+              El código de barras se pone después en cada talla (si la prenda lo trae). Si no, las etiquetas usan el código de cada talla.
+            </p>
+          ) : (
+            <Campo
+              label="Código de barras"
+              htmlFor="codigo_barras"
+              error={err.codigo_barras}
+              ayuda="Opcional. Escríbelo o léelo con la cámara. Si lo dejas vacío, las etiquetas usan el código interno."
+            >
+              <CampoCodigoBarras valorInicial={p?.codigo_barras ?? ""} productoId={p?.id} />
+            </Campo>
+          )}
           <Campo
             label="Descripción"
             htmlFor="descripcion"
@@ -80,6 +150,37 @@ export function ProductoForm({
         </div>
         </div>
       </Tarjeta>
+
+      {variantes && (
+        <Tarjeta titulo="Tallas y colores">
+          <div className="p-5">
+            <SelectorVariantes />
+          </div>
+        </Tarjeta>
+      )}
+
+      {enGrupo && (
+        <Tarjeta titulo="Talla y color">
+          <div className="grid gap-4 p-5 sm:grid-cols-2">
+            <Campo label="Talla" htmlFor="talla">
+              <input id="talla" name="talla" defaultValue={p?.talla ?? ""} maxLength={30} className={inputCls} />
+            </Campo>
+            <Campo label="Color" htmlFor="color">
+              <input id="color" name="color" defaultValue={p?.color ?? ""} className={inputCls} />
+            </Campo>
+            <label className="flex items-start gap-2 rounded-lg border border-gris-200 bg-gris-50 p-3 text-sm sm:col-span-2">
+              <input type="checkbox" name="aplicar_grupo" value="1" defaultChecked className="mt-0.5 accent-acento-700" />
+              <span>
+                <span className="block font-medium text-gris-900">Aplicar los cambios a todas las tallas y colores de esta prenda</span>
+                <span className="block text-gris-500">
+                  Nombre, precios, categoría, marca, proveedor, descripción, material, stock mínimo, ubicación y foto. Cada talla
+                  conserva su código, código de barras y stock.
+                </span>
+              </span>
+            </label>
+          </div>
+        </Tarjeta>
+      )}
 
       <Tarjeta titulo="Clasificación">
         <div className="grid gap-4 p-5 sm:grid-cols-2">
@@ -151,10 +252,17 @@ export function ProductoForm({
           <Campo label="Peso (kg)" htmlFor="peso" error={err.peso}>
             <input id="peso" name="peso" type="number" step="any" min="0" defaultValue={p?.peso ?? ""} className={inputCls} />
           </Campo>
-          <Campo label="Color" htmlFor="color">
-            <input id="color" name="color" defaultValue={p?.color ?? ""} className={inputCls} />
-          </Campo>
-          <Campo label="Material" htmlFor="material" className="sm:col-span-2">
+          {!variantes && !enGrupo && (
+            <Campo label="Color" htmlFor="color">
+              <input id="color" name="color" defaultValue={p?.color ?? ""} className={inputCls} />
+            </Campo>
+          )}
+          {mostrarTalla && !variantes && !enGrupo && (
+            <Campo label="Talla" htmlFor="talla">
+              <input id="talla" name="talla" defaultValue={p?.talla ?? ""} maxLength={30} className={inputCls} />
+            </Campo>
+          )}
+          <Campo label="Material" htmlFor="material" className={mostrarTalla && !variantes && !enGrupo ? "" : "sm:col-span-2"}>
             <input id="material" name="material" defaultValue={p?.material ?? ""} className={inputCls} />
           </Campo>
         </div>
@@ -212,12 +320,21 @@ export function ProductoForm({
                 {cantidad(p.stock)} {nombreUnidad(p.stock, p.unidad)}
               </div>
             </Campo>
+          ) : variantes ? (
+            <Campo label="Stock inicial" ayuda="Se escribe por talla y color, arriba.">
+              <div className={`${inputCls} bg-gris-50 text-gris-500`}>En la tabla de tallas</div>
+            </Campo>
           ) : (
             <Campo label="Stock inicial" htmlFor="stock_inicial" error={err.stock_inicial} ayuda="Lo que tienes hoy.">
               <input id="stock_inicial" name="stock_inicial" type="number" step="any" min="0" defaultValue="0" className={`${inputCls} tabular`} />
             </Campo>
           )}
-          <Campo label="Stock mínimo" htmlFor="stock_minimo" error={err.stock_minimo} ayuda="Avisa cuando llegue aquí.">
+          <Campo
+            label="Stock mínimo"
+            htmlFor="stock_minimo"
+            error={err.stock_minimo}
+            ayuda={variantes ? "Por cada talla y color." : "Avisa cuando llegue aquí."}
+          >
             <input
               id="stock_minimo"
               name="stock_minimo"
@@ -244,7 +361,7 @@ export function ProductoForm({
           Cancelar
         </Link>
         <button type="submit" disabled={pendiente} className={btnPrimario}>
-          {pendiente ? "Guardando…" : p ? "Guardar cambios" : "Crear producto"}
+          {pendiente ? "Guardando…" : p ? "Guardar cambios" : variantes ? "Crear prenda" : "Crear producto"}
         </button>
       </div>
     </form>

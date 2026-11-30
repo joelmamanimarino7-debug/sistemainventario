@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ProductoForm } from "@/components/ProductoForm";
 import { Encabezado } from "@/components/ui";
 import { listarCatalogo, listarProveedores } from "@/lib/data/catalogos";
+import { obtenerModulos } from "@/lib/negocio";
 import { obtenerProducto } from "@/lib/data/productos";
 
 export const metadata: Metadata = { title: "Editar producto" };
@@ -25,6 +26,7 @@ export default async function EditarProductoPage({ params }: { params: Promise<{
         categorias={listarCatalogo("categorias")}
         marcas={listarCatalogo("marcas")}
         proveedores={listarProveedores()}
+        conTallas={obtenerModulos().tallas}
       />
     </div>
   );
