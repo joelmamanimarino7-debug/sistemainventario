@@ -7,7 +7,9 @@
     "personalizacion": "remotion render src/index.ts Personalizacion ../../video/personalizacion.mp4 --codec h264 --crf 18",
     "editar": "node scripts/editar.mjs",
     "capturas": "node scripts/capturas.mjs",
-    "reel": "remotion render src/index.ts Reel ../../video/reel-inventario.mp4 --codec h264 --crf 18 --audio-bitrate 192k"
+    "reel": "remotion render src/index.ts Reel ../../video/reel-inventario.mp4 --codec h264 --crf 18 --audio-bitrate 192k",
+    "capturas-ropa": "node scripts/capturas-ropa.mjs",
+    "ropa": "remotion render src/index.ts DemoRopa ../../video/demo-tienda-ropa.mp4 --codec h264 --crf 18"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.544",

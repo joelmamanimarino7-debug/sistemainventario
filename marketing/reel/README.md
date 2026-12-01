@@ -29,6 +29,22 @@ npm run personalizacion     # exporta solo la animación ../../video/personaliza
    en tamaño celular en `public/pantallas/`.
 5. **Logo**: `public/logo.png`, recortado de `images/logo.jpg` sin la marca de agua de la esquina.
 
+## Video de muestra para tiendas de ropa (`DemoRopa`)
+
+Video sin voz (52 s, vertical), con la tienda de ejemplo «Moda Valentina»: prendas con tallas y colores,
+etiquetas, venta escaneando, cobro, nota de venta, avisos de stock, cierre de caja, reportes y vendedores.
+
+```bash
+# En la raíz del proyecto: base de prueba con 7 prendas (fotos de Pexels en images/ropa/)
+INVENTARIO_DB=/tmp/ropa/demo-ropa.db node scripts/seed-ropa.mjs
+INVENTARIO_DB=/tmp/ropa/demo-ropa.db npx next dev -p 3013     # detén antes el sistema normal
+# En marketing/reel:
+npm run capturas-ropa -- http://localhost:3013   # capturas en public/pantallas-ropa/
+npm run ropa                                      # exporta ../../video/demo-tienda-ropa.mp4
+```
+
+Las escenas (texto de arriba, explicación de abajo y recuadro resaltado) están en `ESCENAS` de `src/DemoRopa.tsx`.
+
 ## Archivos
 
 - `src/Reel.tsx`: el reel completo (toma, subtítulos, pantallas en el celular, animación, llamado y logo).

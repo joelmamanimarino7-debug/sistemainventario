@@ -1,4 +1,5 @@
 import { Composition } from "remotion";
+import { DemoRopa, DURACION_ROPA, FPS_ROPA } from "./DemoRopa";
 import { DURACION, Personalizacion } from "./Personalizacion";
 import { DURACION_REEL, FPS, Reel } from "./Reel";
 
@@ -13,5 +14,6 @@ export const Raiz = () => (
       width={1080}
       height={1920}
     />
+    <Composition id="DemoRopa" component={DemoRopa} durationInFrames={DURACION_ROPA} fps={FPS_ROPA} width={1080} height={1920} />
   </>
 );
