@@ -255,3 +255,14 @@ CREATE TABLE IF NOT EXISTS caja_movimientos (
 );
 
 CREATE INDEX IF NOT EXISTS idx_caja_movimientos_caja ON caja_movimientos(caja_id);
+
+-- ---------- Acceso desde internet ----------
+
+-- Contraseñas equivocadas por usuario ('u:ana') y por IP de internet ('ip:1.2.3.4').
+-- Si son demasiadas, se bloquea por un rato (ver lib/acceso.ts).
+CREATE TABLE IF NOT EXISTS intentos_acceso (
+  clave            TEXT    PRIMARY KEY,
+  fallos           INTEGER NOT NULL DEFAULT 0,
+  bloqueado_hasta  TEXT,
+  actualizado_en   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);

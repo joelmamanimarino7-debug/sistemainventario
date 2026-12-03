@@ -44,6 +44,16 @@ para los celulares conectados al **mismo wifi**, por ejemplo `https://192.168.1.
   buscador, apunta al código y el producto se agrega solo. Puedes escanear varios seguidos; toca «Listo» al
   terminar. Funciona con códigos de fábrica (EAN, UPC, Code 128…) y con las etiquetas del sistema.
 
+### En una tienda: arranque automático y acceso desde internet
+
+- **Arranque automático** (la computadora del negocio lo levanta sola al encender y lo reinicia si se cae):
+  Windows `powershell -ExecutionPolicy Bypass -File scripts\windows\instalar-arranque.ps1` (como administrador),
+  Mac `bash scripts/mac/instalar-arranque.sh`. Compila la versión optimizada; el registro queda en
+  `data/registros/servidor.log`.
+- **Ver el sistema desde casa** con Cloudflare Tunnel (gratis, sin servidor): guía paso a paso en
+  [docs/acceso-remoto.md](docs/acceso-remoto.md). Desde internet, el inicio de sesión se bloquea 15 minutos
+  tras 5 contraseñas equivocadas (dentro del negocio no) y el primer administrador solo se puede crear desde el negocio.
+
 ### Datos de ejemplo
 
 Carga una tienda de tecnología de ejemplo con 5 productos y fotos de la carpeta `images/` (fotos libres de

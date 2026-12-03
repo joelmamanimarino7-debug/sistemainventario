@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { origenPeticion } from "./acceso";
 import { db, ErrorNegocio } from "./db";
 
 // Usuarios, contraseñas y sesiones.
@@ -66,6 +67,8 @@ export async function iniciarSesion(usuarioId: number) {
     sameSite: "lax",
     path: "/",
     expires: expira,
+    // Desde internet (https por el túnel) la cookie solo viaja cifrada.
+    secure: (await origenPeticion()).https,
   });
 }
 

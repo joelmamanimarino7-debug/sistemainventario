@@ -10,6 +10,7 @@ import {
   problemaClave,
   verificarClave,
 } from "@/lib/auth";
+import { bloqueoActivo, limpiarFallos, origenPeticion, registrarFallo } from "@/lib/acceso";
 import { db } from "@/lib/db";
 import { type EstadoForm, texto } from "@/lib/forms";
 
@@ -23,13 +24,27 @@ export async function iniciarSesionAccion(_prev: EstadoForm, fd: FormData): Prom
   const clave = String(fd.get("clave") ?? "");
   if (!usuario || !clave) return { error: "Escribe tu usuario y tu contraseña." };
 
+  // Desde internet: demasiadas contraseñas equivocadas bloquean un rato (no se revisa la contraseña).
+  // Dentro del negocio no se bloquea, así nadie de afuera puede dejar sin acceso a la tienda.
+  const { remoto, ip } = await origenPeticion();
+  if (remoto) {
+    const bloqueo = bloqueoActivo(usuario, ip);
+    if (bloqueo) return { error: bloqueo };
+  }
+
   const u = db.prepare("SELECT id, clave_hash, activo FROM usuarios WHERE usuario = ?").get(usuario) as
     | { id: number; clave_hash: string; activo: number }
     | undefined;
-  if (!u || !verificarClave(clave, u.clave_hash) || !u.activo) {
+  const claveBien = !!u && verificarClave(clave, u.clave_hash);
+  if (!u || !claveBien || !u.activo) {
     await new Promise((r) => setTimeout(r, 600)); // frena los intentos al azar
-    return { error: u && !u.activo && verificarClave(clave, u.clave_hash) ? "Este usuario está desactivado." : "Usuario o contraseña incorrectos." };
+    if (!claveBien && remoto) {
+      const ahoraBloqueado = registrarFallo(usuario, ip);
+      if (ahoraBloqueado) return { error: ahoraBloqueado };
+    }
+    return { error: u && !u.activo && claveBien ? "Este usuario está desactivado." : "Usuario o contraseña incorrectos." };
   }
+  if (remoto) limpiarFallos(usuario);
   await iniciarSesion(u.id);
   redirect(destinoSeguro(texto(fd, "siguiente")));
 }
@@ -42,6 +57,9 @@ export async function cerrarSesionAccion() {
 /** Primer uso: crea el administrador. Solo funciona si todavía no hay ningún usuario. */
 export async function crearPrimerAdmin(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
   if (hayUsuarios()) redirect("/login");
+  // Un sistema recién instalado y ya publicado en internet: que nadie de afuera cree el administrador.
+  if ((await origenPeticion()).remoto)
+    return { error: "El primer administrador se crea desde la computadora del negocio, no desde internet." };
   const nombre = texto(fd, "nombre");
   const usuario = texto(fd, "usuario");
   const clave = String(fd.get("clave") ?? "");

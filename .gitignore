@@ -14,3 +14,6 @@ certificados/
 data/respaldos*/
 # Videos grabados para redes (pesan mucho)
 video/
+
+# Configuración local (ej. DOMINIO_REMOTO del túnel)
+.env*.local
