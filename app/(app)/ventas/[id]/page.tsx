@@ -181,7 +181,24 @@ export default async function VentaPage({
           <Tarjeta titulo="Datos">
             <dl className="space-y-3 p-4">
               <Dato etiqueta="Método de pago">{etiquetaMetodo(v.metodo_pago)}</Dato>
-              <Dato etiqueta="Cliente">{v.cliente}</Dato>
+              {v.metodo_pago === "credito" && v.vence_en && <Dato etiqueta="Vence">{fecha(v.vence_en, false)}</Dato>}
+              <Dato etiqueta="Cliente">
+                {v.cliente_id ? (
+                  <Link href={`/clientes/${v.cliente_id}`} className="text-acento-700 hover:underline">
+                    {v.cliente}
+                  </Link>
+                ) : (
+                  v.cliente
+                )}
+                {v.cliente_documento && <span className="block text-xs text-gris-500">NIT/CI {v.cliente_documento}</span>}
+              </Dato>
+              {v.cotizacion_id && (
+                <Dato etiqueta="Cotización">
+                  <Link href={`/cotizaciones/${v.cotizacion_id}`} className="text-acento-700 hover:underline">
+                    #{v.cotizacion_id}
+                  </Link>
+                </Dato>
+              )}
               <Dato etiqueta="Nota">{v.nota}</Dato>
               {v.devuelto > 0 && (
                 <Dato etiqueta="Devuelto al cliente">

@@ -17,6 +17,10 @@ export type Venta = {
   costo: number; // costo total de lo vendido (para ganancia)
   devuelto: number; // centavos devueltos al cliente en devoluciones
   vendedor: string | null; // quién registró la venta
+  cliente_id: number | null; // cliente registrado
+  cliente_documento: string | null;
+  vence_en: string | null; // ventas a crédito: fecha límite de pago
+  cotizacion_id: number | null;
 };
 
 export type VentaDetalle = {
@@ -50,7 +54,8 @@ const SELECT = `
     (SELECT IFNULL(SUM(d.cantidad),0) FROM venta_detalle d WHERE d.venta_id = v.id) AS unidades,
     (SELECT IFNULL(SUM(ROUND(d.cantidad * d.costo_unitario)),0) FROM venta_detalle d WHERE d.venta_id = v.id) AS costo,
     (SELECT IFNULL(SUM(dv.total),0) FROM devoluciones dv WHERE dv.venta_id = v.id) AS devuelto,
-    (SELECT u.nombre FROM usuarios u WHERE u.id = v.usuario_id) AS vendedor
+    (SELECT u.nombre FROM usuarios u WHERE u.id = v.usuario_id) AS vendedor,
+    (SELECT c.documento FROM clientes c WHERE c.id = v.cliente_id) AS cliente_documento
   FROM ventas v
 `;
 

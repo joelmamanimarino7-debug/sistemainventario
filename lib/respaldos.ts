@@ -5,7 +5,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { db, DIR_IMAGENES, ErrorNegocio, prepararEsquema, RUTA_DB } from "./db";
+import { db, DIR_IMAGENES, ErrorNegocio, prepararEsquema, reconstruirTablas, RUTA_DB } from "./db";
 
 // Respaldos: un solo archivo .zip con la base de datos (copia segura aunque el sistema esté en uso)
 // y las fotos de los productos. Se crean a diario, al cerrar la caja y cuando se pide desde la pantalla.
@@ -322,6 +322,7 @@ export async function restaurarRespaldo(zip: Uint8Array): Promise<ResultadoResta
       const tablas = new Set((r.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name));
       if (!tablas.has("productos") || !tablas.has("ventas"))
         throw new ErrorNegocio("Ese archivo no es un respaldo de este sistema.");
+      reconstruirTablas(r);
       r.transaction(() => prepararEsquema(r!))();
       productos = (r.prepare("SELECT COUNT(*) AS n FROM productos").get() as { n: number }).n;
       ventas = (r.prepare("SELECT COUNT(*) AS n FROM ventas").get() as { n: number }).n;

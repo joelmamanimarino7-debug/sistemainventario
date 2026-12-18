@@ -44,6 +44,7 @@ export default async function DevolucionPage({ params }: { params: Promise<{ id:
       ) : (
       <NuevaDevolucion
         ventaId={v.id}
+        aCredito={v.metodo_pago === "credito"}
         factor={v.subtotal > 0 ? v.total / v.subtotal : 0}
         lineas={detalle.map((d) => ({
           id: d.id,

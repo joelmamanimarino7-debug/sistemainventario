@@ -14,6 +14,8 @@ const secciones: { titulo: string; enlaces: Enlace[] }[] = [
       { href: "/ventas/nueva", texto: "Nueva venta", icono: "＋" },
       { href: "/caja", texto: "Caja", icono: "▣" },
       { href: "/ventas", texto: "Ventas", icono: "▤" },
+      { href: "/cotizaciones", texto: "Cotizaciones", icono: "✎" },
+      { href: "/clientes", texto: "Clientes", icono: "☺" },
       { href: "/entradas", texto: "Entradas", icono: "↓", soloAdmin: true },
     ],
   },
@@ -61,14 +63,17 @@ const ROL_TEXTO = { admin: "Administrador", vendedor: "Vendedor" } as const;
 export function Navegacion({
   nombre,
   usuario,
+  ocultar = [],
 }: {
   nombre: string;
   usuario: { nombre: string; rol: "admin" | "vendedor" };
+  /** Enlaces que no se muestran (por ejemplo, Respaldos en la versión de prueba). */
+  ocultar?: string[];
 }) {
   const pathname = usePathname();
   const admin = usuario.rol === "admin";
   const visibles = secciones
-    .map((s) => ({ ...s, enlaces: s.enlaces.filter((e) => admin || !e.soloAdmin) }))
+    .map((s) => ({ ...s, enlaces: s.enlaces.filter((e) => (admin || !e.soloAdmin) && !ocultar.includes(e.href)) }))
     .filter((s) => s.enlaces.length > 0);
   const todos = visibles.flatMap((s) => s.enlaces);
 

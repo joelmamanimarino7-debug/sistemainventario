@@ -3,6 +3,7 @@ import { BotonRespaldarAhora, BotonRestaurar, FormAjustesRespaldo, TarjetaRestau
 import { btnChico, btnSecundario, tdCls, thCls } from "@/components/estilos";
 import { Aviso, Dato, Encabezado, Etiqueta, Tarjeta, Vacio } from "@/components/ui";
 import { exigirAdmin } from "@/lib/auth";
+import { MODO_DEMO } from "@/lib/demo";
 import { fecha } from "@/lib/format";
 import {
   ajustesRespaldo,
@@ -25,6 +26,13 @@ const TONO = { auto: "verde", manual: "gris", cierre: "acento", previo: "ambar" 
 
 export default async function RespaldosPage() {
   await exigirAdmin();
+  if (MODO_DEMO)
+    return (
+      <>
+        <Encabezado titulo="Respaldos" descripcion="Copias de seguridad de todos los datos y fotos." />
+        <Aviso tipo="error">Los respaldos no están disponibles en la versión de prueba.</Aviso>
+      </>
+    );
   const ajustes = ajustesRespaldo();
   const { ultimo, error } = estadoRespaldos();
   const lista = listarRespaldos();

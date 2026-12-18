@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS ventas (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   cliente      TEXT,
   metodo_pago  TEXT    NOT NULL DEFAULT 'efectivo'
-               CHECK (metodo_pago IN ('efectivo', 'tarjeta', 'transferencia', 'otro')),
+               CHECK (metodo_pago IN ('efectivo', 'tarjeta', 'transferencia', 'otro', 'credito')),
   subtotal     INTEGER NOT NULL,          -- centavos
   descuento    INTEGER NOT NULL DEFAULT 0, -- centavos
   total        INTEGER NOT NULL,          -- centavos
@@ -266,3 +266,68 @@ CREATE TABLE IF NOT EXISTS intentos_acceso (
   bloqueado_hasta  TEXT,
   actualizado_en   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
+
+-- ---------- Clientes, crédito y cotizaciones ----------
+
+-- Clientes registrados (por ejemplo, farmacias que compran a una distribuidora).
+-- Las ventas guardan cliente_id, vence_en y cotizacion_id (las columnas se agregan en lib/db.ts).
+CREATE TABLE IF NOT EXISTS clientes (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  nombre          TEXT    NOT NULL,                  -- razón social o nombre
+  documento       TEXT,                              -- NIT o CI
+  contacto        TEXT,                              -- persona de contacto
+  telefono        TEXT,
+  email           TEXT,
+  direccion       TEXT,
+  credito         INTEGER NOT NULL DEFAULT 0,        -- 1 = puede comprar a crédito
+  limite_credito  INTEGER,                           -- centavos; NULL = sin límite
+  dias_credito    INTEGER NOT NULL DEFAULT 30,       -- plazo para pagar cada venta a crédito
+  notas           TEXT,
+  activo          INTEGER NOT NULL DEFAULT 1,
+  creado_en       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_clientes_nombre ON clientes(nombre);
+
+-- Pagos que hacen los clientes de lo que compraron a crédito. Entran a la caja abierta.
+CREATE TABLE IF NOT EXISTS cobros (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  cliente_id   INTEGER NOT NULL REFERENCES clientes(id),
+  monto        INTEGER NOT NULL CHECK (monto > 0),   -- centavos
+  metodo_pago  TEXT    NOT NULL CHECK (metodo_pago IN ('efectivo', 'tarjeta', 'transferencia', 'otro')),
+  nota         TEXT,
+  estado       TEXT    NOT NULL DEFAULT 'vigente' CHECK (estado IN ('vigente', 'anulado')),
+  caja_id      INTEGER REFERENCES cajas(id),
+  usuario_id   INTEGER REFERENCES usuarios(id),
+  creado_en    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_cobros_cliente ON cobros(cliente_id);
+CREATE INDEX IF NOT EXISTS idx_cobros_caja ON cobros(caja_id);
+
+-- Cotizaciones (proformas): no mueven stock. Al aceptarse se convierten en una venta.
+CREATE TABLE IF NOT EXISTS cotizaciones (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  cliente_id      INTEGER REFERENCES clientes(id),
+  cliente_nombre  TEXT,                              -- si el cliente no está registrado
+  validez_dias    INTEGER NOT NULL DEFAULT 15,
+  subtotal        INTEGER NOT NULL,                  -- centavos
+  descuento       INTEGER NOT NULL DEFAULT 0,
+  total           INTEGER NOT NULL,
+  nota            TEXT,                              -- condiciones, forma de entrega, etc.
+  estado          TEXT    NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'vendida', 'anulada')),
+  venta_id        INTEGER REFERENCES ventas(id),     -- la venta en que se convirtió
+  usuario_id      INTEGER REFERENCES usuarios(id),
+  creado_en       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS cotizacion_detalle (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  cotizacion_id    INTEGER NOT NULL REFERENCES cotizaciones(id),
+  producto_id      INTEGER NOT NULL REFERENCES productos(id),
+  cantidad         REAL    NOT NULL CHECK (cantidad > 0),
+  precio_unitario  INTEGER NOT NULL,
+  subtotal         INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_cotizacion_detalle ON cotizacion_detalle(cotizacion_id);

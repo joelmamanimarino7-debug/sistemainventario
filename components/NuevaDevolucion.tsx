@@ -24,8 +24,11 @@ export function NuevaDevolucion({
   ventaId,
   lineas,
   factor,
+  aCredito = false,
 }: {
   ventaId: number;
+  /** Venta a crédito: lo devuelto no se paga en dinero, se descuenta de la deuda del cliente. */
+  aCredito?: boolean;
   lineas: LineaDevolvible[];
   /** total / subtotal de la venta: reparte el descuento en lo devuelto */
   factor: number;
@@ -168,7 +171,7 @@ export function NuevaDevolucion({
           </Campo>
           <div className="border-t border-gris-100 pt-4">
             <div className="flex justify-between text-lg font-semibold">
-              <span>Devolver al cliente</span>
+              <span>{aCredito ? "Se descuenta de su deuda" : "Devolver al cliente"}</span>
               <span className="tabular">{dinero(total)}</span>
             </div>
             <p className="mt-1 text-xs text-gris-500">

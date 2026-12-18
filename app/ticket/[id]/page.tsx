@@ -54,6 +54,7 @@ export default async function TicketPage({
         <p>Fecha: {fecha(v.creado_en)}</p>
         {v.vendedor && <p>Atendió: {v.vendedor}</p>}
         {v.cliente && <p>Cliente: {v.cliente}</p>}
+        {v.cliente_documento && <p>NIT/CI: {v.cliente_documento}</p>}
         <Linea />
 
         <table className="w-full border-collapse">
@@ -86,6 +87,7 @@ export default async function TicketPage({
         )}
         <Fila izq="TOTAL" der={dinero(v.total)} grande />
         <Fila izq="Pago" der={etiquetaMetodo(v.metodo_pago)} />
+        {v.metodo_pago === "credito" && v.vence_en && <Fila izq="Vence" der={fecha(v.vence_en, false)} />}
         {v.pago_con != null && (
           <>
             <Fila izq="Recibido" der={dinero(v.pago_con)} />

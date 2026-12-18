@@ -17,3 +17,5 @@ video/
 
 # Configuración local (ej. DOMINIO_REMOTO del túnel)
 .env*.local
+data/farmacia/
+data/ACCESOS.txt

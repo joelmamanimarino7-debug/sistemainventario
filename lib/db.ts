@@ -24,8 +24,54 @@ function abrir(): Database.Database {
   // La creación y actualización del esquema va en una transacción IMMEDIATE: SQLite deja pasar
   // a un solo proceso a la vez y los demás esperan su turno. Cuando cada uno entra, vuelve a
   // revisar qué falta, así nunca se intenta agregar dos veces la misma columna.
+  reconstruirTablas(db);
   db.transaction(() => prepararEsquema(db)).immediate();
   return db;
+}
+
+/**
+ * Cambios que SQLite no permite con ALTER TABLE y obligan a rehacer una tabla. Hoy: que las ventas
+ * acepten el método de pago 'credito' (la regla CHECK de la tabla ventas no lo incluía).
+ * Se copia la tabla completa dentro de una transacción (todo o nada). Debe llamarse FUERA de otra
+ * transacción, porque desactiva un momento las claves foráneas (SQLite no deja hacerlo dentro de una).
+ * También se usa al restaurar un respaldo antiguo.
+ */
+export function reconstruirTablas(db: Database.Database) {
+  const sqlVentas = () =>
+    (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ventas'").get() as { sql: string } | undefined)?.sql;
+  const falta = () => {
+    const sql = sqlVentas();
+    return !!sql && !sql.includes("'credito'");
+  };
+  if (!falta()) return;
+
+  const fkAntes = db.pragma("foreign_keys", { simple: true });
+  db.pragma("foreign_keys = OFF");
+  try {
+    db.transaction(() => {
+      if (!falta()) return; // otro proceso ya lo hizo mientras esperábamos
+      const sql = sqlVentas()!;
+      const indices = (
+        db.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'ventas' AND sql IS NOT NULL").all() as {
+          sql: string;
+        }[]
+      ).map((i) => i.sql);
+      const nueva = sql
+        .replace(/^CREATE TABLE\s+(IF NOT EXISTS\s+)?["`]?ventas["`]?/i, "CREATE TABLE ventas_nueva")
+        .replace("'otro')", "'otro', 'credito')");
+      if (!nueva.startsWith("CREATE TABLE ventas_nueva") || !nueva.includes("'credito'"))
+        throw new Error("No se pudo preparar la tabla de ventas para las ventas a crédito.");
+      db.exec(nueva);
+      db.exec("INSERT INTO ventas_nueva SELECT * FROM ventas");
+      db.exec("DROP TABLE ventas");
+      db.exec("ALTER TABLE ventas_nueva RENAME TO ventas");
+      for (const i of indices) db.exec(i);
+      const rotas = db.pragma("foreign_key_check") as unknown[];
+      if (rotas.length) throw new Error("La actualización de la tabla de ventas dejó referencias rotas; no se aplicó.");
+    }).immediate();
+  } finally {
+    db.pragma(`foreign_keys = ${fkAntes ? "ON" : "OFF"}`);
+  }
 }
 
 /**
@@ -66,6 +112,14 @@ function migrar(db: Database.Database) {
   if (!colsProductos.includes("grupo_id"))
     db.exec("ALTER TABLE productos ADD COLUMN grupo_id INTEGER REFERENCES grupos_variantes(id)");
   db.exec("CREATE INDEX IF NOT EXISTS idx_productos_grupo ON productos(grupo_id)");
+
+  // Clientes, crédito y cotizaciones.
+  const colsVentas = (db.prepare("PRAGMA table_info(ventas)").all() as { name: string }[]).map((c) => c.name);
+  if (!colsVentas.includes("cliente_id")) db.exec("ALTER TABLE ventas ADD COLUMN cliente_id INTEGER REFERENCES clientes(id)");
+  if (!colsVentas.includes("vence_en")) db.exec("ALTER TABLE ventas ADD COLUMN vence_en TEXT"); // ventas a crédito
+  if (!colsVentas.includes("cotizacion_id"))
+    db.exec("ALTER TABLE ventas ADD COLUMN cotizacion_id INTEGER REFERENCES cotizaciones(id)");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_ventas_cliente ON ventas(cliente_id)");
   db.exec("CREATE INDEX IF NOT EXISTS idx_devoluciones_caja ON devoluciones(caja_id)");
 }
 

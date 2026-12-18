@@ -56,14 +56,21 @@ para los celulares conectados al **mismo wifi**, por ejemplo `https://192.168.1.
 
 ### Datos de ejemplo
 
-Carga una tienda de tecnología de ejemplo con 5 productos y fotos de la carpeta `images/` (fotos libres de
-Pexels; precios y stock inventados).
+Carga una distribuidora farmacéutica de ejemplo: 22 medicamentos e insumos (laboratorios, precios y stock
+inventados), farmacias clientes con crédito y una cotización.
 Para probar sin tocar tu base real:
 
 ```bash
 INVENTARIO_DB=data/demo.db npm run seed
 INVENTARIO_DB=data/demo.db npm run dev
 ```
+
+Si la base no tiene usuarios, el ejemplo crea un administrador y un vendedor con contraseñas al azar, que
+quedan en `ACCESOS.txt` junto a la base (no se sube a git). La tienda de tecnología con fotos de antes sigue
+disponible: `INVENTARIO_DB=data/demo-tecnologia.db node scripts/seed-tecnologia.mjs`.
+
+Con `MODO_DEMO=1` se ocultan y bloquean los respaldos (elegir carpeta, descargar, restaurar), para versiones
+de prueba abiertas por internet a otras personas.
 
 ## Configuración
 
@@ -190,7 +197,7 @@ lib/
   respaldos.ts       Crear, listar, podar y restaurar respaldos (.zip)
   respaldosAuto.ts   Respaldo automático diario (lo arranca instrumentation.ts al iniciar el servidor)
   data/              Consultas de lectura
-scripts/seed.mjs     Datos de ejemplo
+scripts/seed.mjs     Datos de ejemplo (distribuidora farmacéutica)
 scripts/movil.mjs    HTTPS para celulares de la red local (npm run movil)
 ```
 

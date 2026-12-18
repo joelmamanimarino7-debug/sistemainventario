@@ -1,17 +1,55 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FormAbrirCaja } from "@/components/Caja";
-import { NuevaVenta } from "@/components/NuevaVenta";
+import { NuevaVenta, type VentaInicial } from "@/components/NuevaVenta";
+import { Aviso } from "@/components/ui";
 import { Encabezado, Tarjeta } from "@/components/ui";
 import { exigirUsuario } from "@/lib/auth";
 import { cajaAbierta } from "@/lib/caja";
+import { obtenerCotizacion } from "@/lib/cotizaciones";
+import { clienteParaOperacion } from "@/lib/creditos";
+import { obtenerParaOperacion } from "@/lib/data/productos";
+import { centavosAInput } from "@/lib/format";
 import { fecha } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Nueva venta" };
 
-export default async function NuevaVentaPage() {
+/** Arma la venta inicial desde una cotización pendiente (?cotizacion=) o con un cliente elegido (?cliente=). */
+function ventaInicial(sp: { cotizacion?: string; cliente?: string }): { inicial?: VentaInicial; aviso?: string; clave: string } {
+  if (sp.cotizacion) {
+    const datos = obtenerCotizacion(Number(sp.cotizacion));
+    if (!datos) return { aviso: "Esa cotización no existe.", clave: "sin" };
+    const { cotizacion: k, detalle } = datos;
+    if (k.estado !== "pendiente") return { aviso: `La cotización #${k.id} ya está ${k.estado}.`, clave: "sin" };
+    const renglones = detalle.flatMap((d) => {
+      const producto = obtenerParaOperacion(d.producto_id);
+      return producto ? [{ producto, cantidad: String(d.cantidad), precio: centavosAInput(d.precio_unitario) }] : [];
+    });
+    const info = k.cliente_id ? clienteParaOperacion(k.cliente_id) : null;
+    return {
+      clave: `cot-${k.id}`,
+      inicial: {
+        cotizacionId: k.id,
+        renglones,
+        cliente: info ? { id: info.id, nombre: info.nombre, info } : { id: null, nombre: k.cliente ?? "", info: null },
+        descuento: k.descuento ? centavosAInput(k.descuento) : "",
+        nota: `Cotización #${k.id}`,
+      },
+      aviso: renglones.length < detalle.length ? "Algunos productos de la cotización ya no están disponibles y no se cargaron." : undefined,
+    };
+  }
+  if (sp.cliente) {
+    const info = clienteParaOperacion(Number(sp.cliente));
+    if (info)
+      return { clave: `cli-${info.id}`, inicial: { cotizacionId: 0, renglones: [], cliente: { id: info.id, nombre: info.nombre, info }, descuento: "", nota: "" } };
+  }
+  return { clave: "nueva" };
+}
+
+export default async function NuevaVentaPage({ searchParams }: { searchParams: Promise<{ cotizacion?: string; cliente?: string }> }) {
   const yo = await exigirUsuario();
   const caja = cajaAbierta();
+  const { inicial, aviso, clave } = ventaInicial(await searchParams);
 
   if (!caja) {
     return (
@@ -43,7 +81,12 @@ export default async function NuevaVentaPage() {
           </>
         }
       />
-      <NuevaVenta puedeCambiarPrecio={yo.rol === "admin"} />
+      {aviso && (
+        <div className="mb-4">
+          <Aviso tipo="error">{aviso}</Aviso>
+        </div>
+      )}
+      <NuevaVenta key={clave} puedeCambiarPrecio={yo.rol === "admin"} inicial={inicial} />
     </>
   );
 }

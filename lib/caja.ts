@@ -33,7 +33,10 @@ export type ResumenCaja = {
   totalDevoluciones: number;
   ingresos: number; // entradas de efectivo que no son ventas
   retiros: number; // salidas de efectivo
-  efectivoEsperado: number; // inicial + ventas efectivo - devoluciones efectivo + ingresos - retiros
+  // Cobros de ventas a crédito recibidos en este turno, por método (cajas cerradas antes de existir: vacío).
+  cobros?: TotalMetodo[];
+  totalCobros?: number;
+  efectivoEsperado: number; // inicial + ventas efectivo - devoluciones efectivo + cobros efectivo + ingresos - retiros
 };
 
 export type MovimientoCaja = {
@@ -81,6 +84,12 @@ export function calcularResumen(cajaId: number, montoInicial: number): ResumenCa
        WHERE d.caja_id = ? GROUP BY v.metodo_pago`,
     )
     .all(cajaId) as { metodo: string; cantidad: number; total: number }[];
+  const cobros = db
+    .prepare(
+      `SELECT metodo_pago AS metodo, COUNT(*) AS cantidad, IFNULL(SUM(monto),0) AS total
+       FROM cobros WHERE caja_id = ? AND estado = 'vigente' GROUP BY metodo_pago`,
+    )
+    .all(cajaId) as { metodo: string; cantidad: number; total: number }[];
   const mov = db
     .prepare(
       `SELECT IFNULL(SUM(CASE WHEN tipo='ingreso' THEN monto END),0) AS ingresos,
@@ -96,6 +105,7 @@ export function calcularResumen(cajaId: number, montoInicial: number): ResumenCa
     });
   const v = porMetodo(ventas);
   const d = porMetodo(devoluciones);
+  const c = porMetodo(cobros).filter((x) => x.metodo !== "credito");
   const efectivo = (l: TotalMetodo[]) => l.find((x) => x.metodo === "efectivo")?.total ?? 0;
 
   return {
@@ -107,7 +117,9 @@ export function calcularResumen(cajaId: number, montoInicial: number): ResumenCa
     totalDevoluciones: d.reduce((s, x) => s + x.total, 0),
     ingresos: mov.ingresos,
     retiros: mov.retiros,
-    efectivoEsperado: montoInicial + efectivo(v) - efectivo(d) + mov.ingresos - mov.retiros,
+    cobros: c,
+    totalCobros: c.reduce((s, x) => s + x.total, 0),
+    efectivoEsperado: montoInicial + efectivo(v) - efectivo(d) + efectivo(c) + mov.ingresos - mov.retiros,
   };
 }
 

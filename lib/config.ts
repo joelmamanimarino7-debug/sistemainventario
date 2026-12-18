@@ -5,14 +5,21 @@ export const CONFIG = {
   locale: "es-BO", // formato boliviano: 1.234,50
 };
 
-export const UNIDADES = ["unidad", "caja", "paquete", "juego", "par", "metro", "kilo", "litro", "rollo"] as const;
+export const UNIDADES = [
+  "unidad", "caja", "paquete", "juego", "par", "metro", "kilo", "litro", "rollo",
+  "frasco", "blíster", "ampolla", "sobre", "tubo",
+] as const;
 export const UNIDADES_MEDIDA = ["cm", "mm", "m", "pulg"] as const;
 export const METODOS_PAGO = [
   { valor: "efectivo", etiqueta: "Efectivo" },
   { valor: "tarjeta", etiqueta: "Tarjeta" },
   { valor: "transferencia", etiqueta: "Transferencia QR" },
   { valor: "otro", etiqueta: "Otro" },
+  { valor: "credito", etiqueta: "Crédito" }, // la venta queda como deuda del cliente
 ] as const;
+
+/** Formas de recibir dinero (cobros de créditos): todas menos "Crédito". */
+export const METODOS_COBRO = METODOS_PAGO.filter((m) => m.valor !== "credito");
 
 export function etiquetaMetodo(valor: string) {
   return METODOS_PAGO.find((m) => m.valor === valor)?.etiqueta ?? valor;

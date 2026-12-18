@@ -3,8 +3,15 @@ import { dinero, fecha } from "@/lib/format";
 import { tdCls, thCls } from "./estilos";
 import { Etiqueta } from "./ui";
 
-/** Tabla de ventas y devoluciones por método de pago. */
+/** Tabla de ventas, devoluciones y cobros de créditos por método de pago. */
 export function TablaPorMetodo({ r }: { r: ResumenCaja }) {
+  const cobros = r.cobros ?? [];
+  const hayCobros = cobros.some((c) => c.total > 0);
+  const cobroDe = (metodo: string) => cobros.find((c) => c.metodo === metodo);
+  // "Ingresa": el dinero que de verdad entró por cada método. Lo vendido a crédito no es dinero todavía.
+  const ingresa = r.ventas
+    .filter((v) => v.metodo !== "credito")
+    .reduce((s, v, _i, _a) => s + v.total - (r.devoluciones.find((d) => d.metodo === v.metodo)?.total ?? 0) + (cobroDe(v.metodo)?.total ?? 0), 0);
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -13,20 +20,31 @@ export function TablaPorMetodo({ r }: { r: ResumenCaja }) {
             <th className={thCls}>Método</th>
             <th className={`${thCls} text-right`}>Ventas</th>
             <th className={`${thCls} text-right`}>Devoluciones</th>
-            <th className={`${thCls} text-right`}>Neto</th>
+            {hayCobros && <th className={`${thCls} text-right`}>Cobros de crédito</th>}
+            <th className={`${thCls} text-right`}>Ingresa</th>
           </tr>
         </thead>
         <tbody>
-          {r.ventas.map((v, i) => {
-            const d = r.devoluciones[i];
+          {r.ventas.map((v) => {
+            const d = r.devoluciones.find((x) => x.metodo === v.metodo) ?? { total: 0 };
+            const c = cobroDe(v.metodo);
+            const credito = v.metodo === "credito";
             return (
               <tr key={v.metodo}>
-                <td className={tdCls}>{v.etiqueta}</td>
+                <td className={tdCls}>
+                  {v.etiqueta}
+                  {credito && <div className="text-xs text-gris-500">Queda como deuda del cliente</div>}
+                </td>
                 <td className={`${tdCls} tabular text-right`}>
                   {dinero(v.total)} <span className="text-xs text-gris-500">({v.cantidad})</span>
                 </td>
                 <td className={`${tdCls} tabular text-right text-gris-600`}>{d.total ? `−${dinero(d.total)}` : "—"}</td>
-                <td className={`${tdCls} tabular text-right font-medium`}>{dinero(v.total - d.total)}</td>
+                {hayCobros && (
+                  <td className={`${tdCls} tabular text-right text-gris-600`}>{c?.total ? `+${dinero(c.total)}` : "—"}</td>
+                )}
+                <td className={`${tdCls} tabular text-right font-medium`}>
+                  {credito ? <span className="text-gris-400">a cuenta</span> : dinero(v.total - d.total + (c?.total ?? 0))}
+                </td>
               </tr>
             );
           })}
@@ -36,7 +54,8 @@ export function TablaPorMetodo({ r }: { r: ResumenCaja }) {
             <td className="px-4 py-3 font-semibold">Total</td>
             <td className="tabular px-4 py-3 text-right">{dinero(r.totalVentas)}</td>
             <td className="tabular px-4 py-3 text-right text-gris-600">{r.totalDevoluciones ? `−${dinero(r.totalDevoluciones)}` : "—"}</td>
-            <td className="tabular px-4 py-3 text-right font-semibold">{dinero(r.totalVentas - r.totalDevoluciones)}</td>
+            {hayCobros && <td className="tabular px-4 py-3 text-right text-gris-600">+{dinero(r.totalCobros ?? 0)}</td>}
+            <td className="tabular px-4 py-3 text-right font-semibold">{dinero(ingresa)}</td>
           </tr>
         </tfoot>
       </table>
@@ -48,10 +67,12 @@ export function TablaPorMetodo({ r }: { r: ResumenCaja }) {
 export function CuentaEfectivo({ r }: { r: ResumenCaja }) {
   const ventasEf = r.ventas.find((v) => v.metodo === "efectivo")?.total ?? 0;
   const devEf = r.devoluciones.find((v) => v.metodo === "efectivo")?.total ?? 0;
+  const cobrosEf = (r.cobros ?? []).find((v) => v.metodo === "efectivo")?.total ?? 0;
   const filas: [string, number][] = [
     ["Efectivo inicial", r.montoInicial],
     ["+ Ventas en efectivo", ventasEf],
     ["− Devoluciones en efectivo", -devEf],
+    ...(cobrosEf ? ([["+ Cobros de créditos en efectivo", cobrosEf]] as [string, number][]) : []),
     ["+ Entradas de efectivo", r.ingresos],
     ["− Salidas de efectivo", -r.retiros],
   ];

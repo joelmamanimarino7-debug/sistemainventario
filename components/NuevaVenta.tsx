@@ -8,14 +8,24 @@ import type { ProductoBusqueda } from "@/lib/data/productos";
 import { aCentavos, cantidad, centavosAInput, dinero, nombreUnidad } from "@/lib/format";
 import { BuscadorProductos, type BuscadorRef } from "./BuscadorProductos";
 import { Miniatura } from "./Foto";
+import { type ClienteElegido, SelectorCliente, SIN_CLIENTE } from "./SelectorCliente";
 import { btnFantasma, btnPrimario, btnSecundario, inputCls, tdCls, thCls } from "./estilos";
 import { Aviso, Campo, Tarjeta, Vacio } from "./ui";
 
 type Renglon = { producto: ProductoBusqueda; cantidad: string; precio: string };
 
+/** Venta que llega armada desde una cotización. */
+export type VentaInicial = {
+  cotizacionId: number;
+  renglones: Renglon[];
+  cliente: ClienteElegido;
+  descuento: string;
+  nota: string;
+};
+
 const CLAVE_AUTO = "inventario:imprimir-ticket";
 
-export function NuevaVenta({ puedeCambiarPrecio }: { puedeCambiarPrecio: boolean }) {
+export function NuevaVenta({ puedeCambiarPrecio, inicial }: { puedeCambiarPrecio: boolean; inicial?: VentaInicial }) {
   const buscador = useRef<BuscadorRef>(null);
   // Preferencia guardada en este navegador: abrir el ticket al cobrar.
   const [imprimirAuto, setImprimirAuto] = useState(false);
@@ -34,14 +44,15 @@ export function NuevaVenta({ puedeCambiarPrecio }: { puedeCambiarPrecio: boolean
       /* no pasa nada */
     }
   }
-  const [renglones, setRenglones] = useState<Renglon[]>([]);
+  const [renglones, setRenglones] = useState<Renglon[]>(inicial?.renglones ?? []);
   const [metodo, setMetodo] = useState<string>("efectivo");
-  const [descuento, setDescuento] = useState("");
+  const [descuento, setDescuento] = useState(inicial?.descuento ?? "");
   const [pagoCon, setPagoCon] = useState("");
-  const [cliente, setCliente] = useState("");
-  const [nota, setNota] = useState("");
+  const [cliente, setCliente] = useState<ClienteElegido>(inicial?.cliente ?? SIN_CLIENTE);
+  const [nota, setNota] = useState(inicial?.nota ?? "");
+  const [cotizacionId, setCotizacionId] = useState<number | null>(inicial?.cotizacionId || null);
   const [error, setError] = useState<string | null>(null);
-  const [exito, setExito] = useState<{ id: number; total: number; cambio: number | null } | null>(null);
+  const [exito, setExito] = useState<{ id: number; total: number; cambio: number | null; credito: boolean } | null>(null);
   const [pendiente, startTransition] = useTransition();
 
   function agregar(p: ProductoBusqueda) {
@@ -75,14 +86,18 @@ export function NuevaVenta({ puedeCambiarPrecio }: { puedeCambiarPrecio: boolean
   const recibido = aCentavos(pagoCon);
   const cambio = metodo === "efectivo" && recibido != null ? recibido - total : null;
   const sinStock = renglones.filter((r) => (Number(r.cantidad) || 0) > r.producto.stock);
+  const aCredito = metodo === "credito";
+  const info = cliente.info;
+  const superaLimite = aCredito && info?.disponible != null && total > Math.max(0, info.disponible);
 
   function limpiar() {
     setRenglones([]);
     setDescuento("");
     setPagoCon("");
-    setCliente("");
+    setCliente(SIN_CLIENTE);
     setNota("");
     setMetodo("efectivo");
+    setCotizacionId(null);
   }
 
   function cobrar() {
@@ -99,6 +114,20 @@ export function NuevaVenta({ puedeCambiarPrecio }: { puedeCambiarPrecio: boolean
       setError("El efectivo recibido es menor que el total.");
       return;
     }
+    if (aCredito) {
+      if (!cliente.id || !info) {
+        setError("Para vender a crédito busca y elige un cliente registrado.");
+        return;
+      }
+      if (info.credito !== 1) {
+        setError(`"${info.nombre}" no tiene crédito habilitado. Un administrador puede habilitarlo en su ficha.`);
+        return;
+      }
+      if (superaLimite) {
+        setError(`Supera el límite de crédito: le quedan ${dinero(Math.max(0, info.disponible ?? 0))} disponibles.`);
+        return;
+      }
+    }
     const datos = renglones.map((r) => ({
       productoId: r.producto.id,
       cantidad: Number(r.cantidad),
@@ -110,7 +139,9 @@ export function NuevaVenta({ puedeCambiarPrecio }: { puedeCambiarPrecio: boolean
     }
     startTransition(async () => {
       const res = await registrarVenta({
-        cliente,
+        cliente: cliente.id ? null : cliente.nombre,
+        clienteId: cliente.id,
+        cotizacionId,
         metodoPago: metodo,
         descuento: desc,
         pagoCon: metodo === "efectivo" ? recibido : null,
@@ -118,7 +149,7 @@ export function NuevaVenta({ puedeCambiarPrecio }: { puedeCambiarPrecio: boolean
         renglones: datos,
       });
       if (res.ok) {
-        setExito({ id: res.id, total, cambio });
+        setExito({ id: res.id, total, cambio, credito: aCredito });
         if (imprimirAuto) window.open(`/ticket/${res.id}?imprimir=1`, "_blank", "noopener");
         limpiar();
         buscador.current?.enfocar();
@@ -135,7 +166,7 @@ export function NuevaVenta({ puedeCambiarPrecio }: { puedeCambiarPrecio: boolean
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-oliva-600/25 bg-oliva-50 px-4 py-3">
             <div>
               <p className="font-medium text-oliva-700">
-                Venta #{exito.id} registrada por {dinero(exito.total)}
+                {exito.credito ? "Venta a crédito" : "Venta"} #{exito.id} registrada por {dinero(exito.total)}
               </p>
               {exito.cambio != null && exito.cambio > 0 && (
                 <p className="text-sm text-oliva-700">
@@ -151,6 +182,12 @@ export function NuevaVenta({ puedeCambiarPrecio }: { puedeCambiarPrecio: boolean
                 Ver venta
               </Link>
             </div>
+          </div>
+        )}
+
+        {cotizacionId && (
+          <div className="rounded-xl border border-acento-200 bg-acento-50 px-4 py-3 text-sm text-acento-800">
+            Venta de la <span className="font-semibold">cotización #{cotizacionId}</span>: revisa cantidades, elige cómo paga y cobra.
           </div>
         )}
 
@@ -327,7 +364,7 @@ export function NuevaVenta({ puedeCambiarPrecio }: { puedeCambiarPrecio: boolean
                   type="button"
                   onClick={() => setMetodo(m.valor)}
                   aria-pressed={metodo === m.valor}
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium ${
+                  className={`rounded-lg border px-3 py-2 text-sm font-medium ${m.valor === "credito" ? "col-span-2" : ""} ${
                     metodo === m.valor
                       ? "border-acento-700 bg-acento-50 text-acento-800"
                       : "border-gris-200 text-gris-600 hover:bg-gris-50"
@@ -338,6 +375,30 @@ export function NuevaVenta({ puedeCambiarPrecio }: { puedeCambiarPrecio: boolean
               ))}
             </div>
           </fieldset>
+
+          <Campo label="Cliente" ayuda={aCredito ? "Obligatorio para vender a crédito." : "Opcional. Busca uno registrado o escribe el nombre."}>
+            <SelectorCliente valor={cliente} onCambiar={setCliente} />
+          </Campo>
+
+          {aCredito && info && (
+            <div className="space-y-1.5">
+              {info.credito !== 1 && <Aviso tipo="error">Este cliente no tiene crédito habilitado.</Aviso>}
+              {info.vencido > 0 && (
+                <Aviso tipo="error">Tiene {dinero(info.vencido)} vencidos. Conviene cobrar antes de darle más crédito.</Aviso>
+              )}
+              {info.credito === 1 && (
+                <p className="rounded-lg bg-gris-50 px-3 py-2 text-xs text-gris-600">
+                  Plazo: <span className="font-semibold">{info.dias_credito} días</span>
+                  {info.disponible != null && (
+                    <>
+                      {" "}· Disponible:{" "}
+                      <span className={`font-semibold ${superaLimite ? "text-red-700" : "text-gris-900"}`}>{dinero(Math.max(0, info.disponible))}</span>
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+          )}
 
           {metodo === "efectivo" && (
             <div className="grid grid-cols-2 gap-3">
@@ -364,9 +425,6 @@ export function NuevaVenta({ puedeCambiarPrecio }: { puedeCambiarPrecio: boolean
             </div>
           )}
 
-          <Campo label="Cliente" htmlFor="cliente" ayuda="Opcional.">
-            <input id="cliente" value={cliente} onChange={(e) => setCliente(e.target.value)} className={inputCls} />
-          </Campo>
           <Campo label="Nota" htmlFor="nota_venta">
             <input id="nota_venta" value={nota} onChange={(e) => setNota(e.target.value)} className={inputCls} />
           </Campo>
@@ -388,7 +446,7 @@ export function NuevaVenta({ puedeCambiarPrecio }: { puedeCambiarPrecio: boolean
             disabled={pendiente || renglones.length === 0}
             className={`${btnPrimario} w-full !py-3 !text-base`}
           >
-            {pendiente ? "Registrando…" : `Cobrar ${dinero(total)}`}
+            {pendiente ? "Registrando…" : aCredito ? `Vender a crédito ${dinero(total)}` : `Cobrar ${dinero(total)}`}
           </button>
           {renglones.length > 0 && (
             <button

@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { usuarioDeAccion } from "@/lib/auth";
 import { type EstadoForm, mensajeError } from "@/lib/forms";
+import { MENSAJE_DEMO, MODO_DEMO } from "@/lib/demo";
 import { crearRespaldo, guardarAjustesRespaldo } from "@/lib/respaldos";
 
 export async function respaldarAhora(_prev: EstadoForm, _fd: FormData): Promise<EstadoForm> {
+  if (MODO_DEMO) return { error: MENSAJE_DEMO };
   try {
     await usuarioDeAccion("admin");
     const r = await crearRespaldo("manual");
@@ -18,6 +20,7 @@ export async function respaldarAhora(_prev: EstadoForm, _fd: FormData): Promise<
 }
 
 export async function guardarAjustesRespaldoAccion(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  if (MODO_DEMO) return { error: MENSAJE_DEMO };
   try {
     await usuarioDeAccion("admin");
     guardarAjustesRespaldo({
