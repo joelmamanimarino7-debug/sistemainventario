@@ -5,6 +5,7 @@ import { btnPrimario, btnSecundario, inputCls, tdCls, thCls } from "@/components
 import { Paginacion } from "@/components/Paginacion";
 import { Encabezado, Tarjeta, Vacio } from "@/components/ui";
 import { listarAjustes } from "@/lib/data/ajustes";
+import { haySucursales } from "@/lib/sucursales";
 import { dinero, fecha } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Ajustes" };
@@ -12,10 +13,11 @@ export const metadata: Metadata = { title: "Ajustes" };
 type SP = { desde?: string; hasta?: string; pagina?: string };
 
 export default async function AjustesPage({ searchParams }: { searchParams: Promise<SP> }) {
-  await exigirAdmin();
+  const yo = await exigirAdmin();
+  const conSucursal = haySucursales() && yo.sucursalId == null;
   const sp = await searchParams;
   const pagina = Math.max(1, Number(sp.pagina) || 1);
-  const { ajustes, total } = listarAjustes({ desde: sp.desde, hasta: sp.hasta, pagina });
+  const { ajustes, total } = listarAjustes({ desde: sp.desde, hasta: sp.hasta, pagina, sucursal: yo.sucursalId });
   const hayFiltros = !!(sp.desde || sp.hasta);
 
   return (
@@ -64,6 +66,7 @@ export default async function AjustesPage({ searchParams }: { searchParams: Prom
                   <tr>
                     <th className={thCls}>Folio</th>
                     <th className={thCls}>Fecha</th>
+                    {conSucursal && <th className={thCls}>Sucursal</th>}
                     <th className={thCls}>Motivo</th>
                     <th className={`${thCls} text-right`}>Productos</th>
                     <th className={`${thCls} text-right`}>Valor a costo</th>
@@ -78,6 +81,7 @@ export default async function AjustesPage({ searchParams }: { searchParams: Prom
                         </Link>
                       </td>
                       <td className={`${tdCls} whitespace-nowrap`}>{fecha(a.creado_en)}</td>
+                      {conSucursal && <td className={`${tdCls} whitespace-nowrap`}>{a.sucursal}</td>}
                       <td className={tdCls}>
                         {a.motivo}
                         {a.nota && <div className="text-xs text-gris-500">{a.nota}</div>}

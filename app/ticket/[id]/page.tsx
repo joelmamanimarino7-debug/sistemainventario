@@ -6,6 +6,7 @@ import { etiquetaMetodo } from "@/lib/config";
 import { obtenerVenta } from "@/lib/data/ventas";
 import { cantidad, dinero, fecha } from "@/lib/format";
 import { obtenerNegocio } from "@/lib/negocio";
+import { haySucursales, obtenerSucursal } from "@/lib/sucursales";
 
 export const metadata: Metadata = { title: "Ticket" };
 
@@ -24,6 +25,7 @@ export default async function TicketPage({
   if (!datos) notFound();
   const { venta: v, detalle } = datos;
   const n = obtenerNegocio();
+  const suc = haySucursales() ? obtenerSucursal(v.sucursal_id) : undefined;
   const anulada = v.estado === "cancelada";
 
   return (
@@ -43,8 +45,10 @@ export default async function TicketPage({
       >
         <header className="text-center">
           <p className="text-[15px] font-bold leading-tight">{n.nombre}</p>
-          {n.direccion && <p>{n.direccion}</p>}
-          {n.telefono && <p>Tel.: {n.telefono}</p>}
+          {/* Con sucursales: la dirección y el teléfono son los de la sucursal donde se vendió. */}
+          {suc && <p className="font-bold">Sucursal {suc.nombre}</p>}
+          {(suc?.direccion || n.direccion) && <p>{suc?.direccion || n.direccion}</p>}
+          {(suc?.telefono || n.telefono) && <p>Tel.: {suc?.telefono || n.telefono}</p>}
           {n.nit && <p>NIT: {n.nit}</p>}
         </header>
 

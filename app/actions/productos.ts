@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigirAdmin } from "@/lib/auth";
 import { UNIDADES, UNIDADES_MEDIDA } from "@/lib/config";
-import { db, ErrorNegocio, registrarMovimiento } from "@/lib/db";
+import { conciliarLotes, db, ErrorNegocio, registrarMovimiento } from "@/lib/db";
 import { centavos, type EstadoForm, entero, mensajeError, numero, texto } from "@/lib/forms";
 import { borrarImagen, guardarImagen } from "@/lib/imagenes";
+import { sucursalParaOperar } from "@/lib/sucursales";
 import { codigoVariante, MAX_VARIANTES, nombreVariante } from "@/lib/tallas";
 
 /** Si el formulario trae una foto nueva, la procesa y guarda. Devuelve su id o null. */
@@ -45,6 +46,7 @@ type DatosProducto = {
   precio_venta: number;
   stock_minimo: number;
   ubicacion: string | null;
+  controla_vencimiento: number;
 };
 
 /** Lee y valida el formulario. Devuelve los datos limpios o los errores por campo. */
@@ -97,6 +99,7 @@ function leerFormulario(fd: FormData): { datos?: DatosProducto; campos?: Record<
     precio_venta: dineroObligatorio("precio_venta"),
     stock_minimo: positivoOpcional("stock_minimo") ?? 0,
     ubicacion: texto(fd, "ubicacion"),
+    controla_vencimiento: fd.get("controla_vencimiento") === "1" ? 1 : 0,
   };
 
   return Object.keys(campos).length ? { campos } : { datos };
@@ -119,10 +122,10 @@ function codigoLibre(base: string, idPropio = 0): string {
 
 const INSERTAR = `INSERT INTO productos (codigo, codigo_barras, nombre, descripcion, marca_id, modelo, categoria_id,
      proveedor_id, unidad, largo, ancho, alto, unidad_medida, color, talla, grupo_id, material, peso,
-     precio_costo, precio_venta, stock_minimo, ubicacion, imagen)
+     precio_costo, precio_venta, stock_minimo, ubicacion, controla_vencimiento, imagen)
    VALUES (@codigo, @codigo_barras, @nombre, @descripcion, @marca_id, @modelo, @categoria_id,
      @proveedor_id, @unidad, @largo, @ancho, @alto, @unidad_medida, @color, @talla, @grupo_id, @material, @peso,
-     @precio_costo, @precio_venta, @stock_minimo, @ubicacion, @imagen)`;
+     @precio_costo, @precio_venta, @stock_minimo, @ubicacion, @controla_vencimiento, @imagen)`;
 
 // ---------- Tallas y colores ----------
 
@@ -166,8 +169,10 @@ function insertarVariantes(
   datos: DatosProducto,
   imagen: string | null,
   variantes: Variante[],
-  usuario: string,
+  usuario: { nombre: string; sucursalId: number | null },
 ): number[] {
+  // El stock inicial entra en la sucursal en la que se está trabajando.
+  const sucursalId = variantes.some((v) => v.stock > 0) ? sucursalParaOperar(usuario, "cargar el stock inicial") : null;
   const existentes = db
     .prepare("SELECT talla, color FROM productos WHERE grupo_id = ?")
     .all(grupo.id) as { talla: string | null; color: string | null }[];
@@ -192,7 +197,8 @@ function insertarVariantes(
     });
     const id = Number(r.lastInsertRowid);
     ids.push(id);
-    if (v.stock > 0) registrarMovimiento({ productoId: id, tipo: "entrada", cantidad: v.stock, nota: "Stock inicial", usuario });
+    if (v.stock > 0 && sucursalId != null)
+      registrarMovimiento({ productoId: id, sucursalId, tipo: "entrada", cantidad: v.stock, nota: "Stock inicial", usuario: usuario.nombre });
   }
   return ids;
 }
@@ -212,6 +218,9 @@ export async function crearProducto(_prev: EstadoForm, fd: FormData): Promise<Es
     variantes = r.variantes;
   } else {
     stockInicial = numero(fd, "stock_inicial") ?? 0;
+    // Medicamentos: el stock inicial entra con su lote y fecha de vencimiento.
+    if (datos.controla_vencimiento && stockInicial > 0 && !/^\d{4}-\d{2}-\d{2}$/.test(texto(fd, "vence_inicial") ?? ""))
+      return { error: "Revisa los campos marcados.", campos: { vence_inicial: "Escribe la fecha de vencimiento del stock inicial." } };
     if (Number.isNaN(stockInicial) || stockInicial < 0) {
       return { error: "Revisa los campos marcados.", campos: { stock_inicial: "Debe ser 0 o más." } };
     }
@@ -237,7 +246,7 @@ export async function crearProducto(_prev: EstadoForm, fd: FormData): Promise<Es
           { ...datos, codigo: null, codigo_barras: null },
           imagen,
           variantes,
-          yo.nombre,
+          yo,
         );
         return `/productos/${ids[0]}?creado=${ids.length}`;
       }
@@ -250,7 +259,15 @@ export async function crearProducto(_prev: EstadoForm, fd: FormData): Promise<Es
         db.prepare("UPDATE productos SET codigo = ? WHERE id = ?").run(generarCodigo(id), id);
       }
       if (stockInicial > 0) {
-        registrarMovimiento({ productoId: id, tipo: "entrada", cantidad: stockInicial, nota: "Stock inicial", usuario: yo.nombre });
+        registrarMovimiento({
+          productoId: id,
+          sucursalId: sucursalParaOperar(yo, "cargar el stock inicial"),
+          tipo: "entrada",
+          cantidad: stockInicial,
+          nota: "Stock inicial",
+          lote: datos.controla_vencimiento ? { codigo: texto(fd, "lote_inicial"), vence: texto(fd, "vence_inicial") } : null,
+          usuario: yo.nombre,
+        });
       }
       return `/productos/${id}?creado=1`;
     })();
@@ -302,11 +319,12 @@ export async function agregarVariantes(_prev: EstadoForm, fd: FormData): Promise
     precio_venta: ref.precio_venta,
     stock_minimo: ref.stock_minimo,
     ubicacion: ref.ubicacion,
+    controla_vencimiento: ref.controla_vencimiento,
   };
 
   let ids: number[];
   try {
-    ids = db.transaction(() => insertarVariantes(grupo, comunes, ref.imagen, variantes, yo.nombre))();
+    ids = db.transaction(() => insertarVariantes(grupo, comunes, ref.imagen, variantes, yo))();
   } catch (e) {
     return { error: mensajeError(e) };
   }
@@ -321,8 +339,8 @@ export async function actualizarProducto(_prev: EstadoForm, fd: FormData): Promi
   if (!datos) return { error: "Revisa los campos marcados.", campos };
   if (!datos.codigo) return { error: "Revisa los campos marcados.", campos: { codigo: "El código no puede quedar vacío." } };
 
-  const actual = db.prepare("SELECT imagen, grupo_id FROM productos WHERE id = ?").get(id) as
-    | { imagen: string | null; grupo_id: number | null }
+  const actual = db.prepare("SELECT imagen, grupo_id, controla_vencimiento FROM productos WHERE id = ?").get(id) as
+    | { imagen: string | null; grupo_id: number | null; controla_vencimiento: number }
     | undefined;
   if (!actual) return { error: "El producto no existe." };
 
@@ -352,11 +370,16 @@ export async function actualizarProducto(_prev: EstadoForm, fd: FormData): Promi
              proveedor_id=@proveedor_id, unidad=@unidad, largo=@largo, ancho=@ancho, alto=@alto,
              unidad_medida=@unidad_medida, color=@color, talla=@talla, material=@material, peso=@peso,
              precio_costo=@precio_costo, precio_venta=@precio_venta, stock_minimo=@stock_minimo,
-             ubicacion=@ubicacion, imagen=@imagen, actualizado_en=datetime('now','localtime')
+             ubicacion=@ubicacion, controla_vencimiento=@controla_vencimiento, imagen=@imagen,
+             actualizado_en=datetime('now','localtime')
            WHERE id=@id`,
         )
         .run({ ...datos, imagen, id });
       if (r.changes === 0) throw new ErrorNegocio("El producto no existe.");
+      // Se activa el control de vencimiento: el stock que ya había queda en un lote «sin fecha».
+      // Se desactiva: los lotes dejan de usarse (si se vuelve a activar, se arma de nuevo desde el stock).
+      if (datos.controla_vencimiento && !actual.controla_vencimiento) conciliarLotes(db, id);
+      if (!datos.controla_vencimiento && actual.controla_vencimiento) db.prepare("UPDATE lotes SET stock = 0 WHERE producto_id = ?").run(id);
       if (actual.imagen) fotosAnteriores.add(actual.imagen);
 
       if (aTodas) {

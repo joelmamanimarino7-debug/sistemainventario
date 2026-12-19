@@ -21,6 +21,7 @@ export function ProductoForm({
   marcas,
   proveedores,
   conTallas = false,
+  conLotes = false,
 }: {
   producto?: Producto;
   categorias: Opcion[];
@@ -28,6 +29,8 @@ export function ProductoForm({
   proveedores: Opcion[];
   /** Módulo de tallas y colores activo (ropa, calzado). */
   conTallas?: boolean;
+  /** Módulo de lotes y vencimientos activo (farmacia). */
+  conLotes?: boolean;
 }) {
   const p = producto;
   // Nuevo producto: simple o prenda con varias tallas/colores (un producto por combinación).
@@ -35,6 +38,8 @@ export function ProductoForm({
   // Editando una talla/color de una prenda.
   const enGrupo = !!p?.grupo_id;
   const mostrarTalla = conTallas || !!p?.talla || enGrupo;
+  const mostrarLotes = conLotes || !!p?.controla_vencimiento;
+  const [vencimiento, setVencimiento] = useState(!!p?.controla_vencimiento);
   const { estado, onSubmit, pendiente } = useFormAccion(p ? actualizarProducto : crearProducto);
   const err = estado.campos ?? {};
 
@@ -325,7 +330,7 @@ export function ProductoForm({
               <div className={`${inputCls} bg-gris-50 text-gris-500`}>En la tabla de tallas</div>
             </Campo>
           ) : (
-            <Campo label="Stock inicial" htmlFor="stock_inicial" error={err.stock_inicial} ayuda="Lo que tienes hoy.">
+            <Campo label="Stock inicial" htmlFor="stock_inicial" error={err.stock_inicial} ayuda={vencimiento ? "Del lote de abajo." : "Lo que tienes hoy."}>
               <input id="stock_inicial" name="stock_inicial" type="number" step="any" min="0" defaultValue="0" className={`${inputCls} tabular`} />
             </Campo>
           )}
@@ -348,6 +353,35 @@ export function ProductoForm({
           <Campo label="Ubicación" htmlFor="ubicacion" ayuda="Estante, pasillo, bodega…">
             <input id="ubicacion" name="ubicacion" defaultValue={p?.ubicacion ?? ""} className={inputCls} />
           </Campo>
+          {mostrarLotes && (
+            <label className="flex items-start gap-2 rounded-lg border border-gris-200 bg-gris-50 p-3 text-sm sm:col-span-4">
+              <input
+                type="checkbox"
+                name="controla_vencimiento"
+                value="1"
+                checked={vencimiento}
+                onChange={(e) => setVencimiento(e.target.checked)}
+                className="mt-0.5 accent-acento-700"
+              />
+              <span>
+                <span className="block font-medium text-gris-900">Controlar lotes y fecha de vencimiento</span>
+                <span className="block text-gris-500">
+                  Para medicamentos e insumos que vencen. Cada entrada pide el lote y su vencimiento; al vender sale primero lo
+                  que vence antes y no se puede vender lo vencido.
+                </span>
+              </span>
+            </label>
+          )}
+          {!p && vencimiento && (
+            <>
+              <Campo label="Lote del stock inicial" htmlFor="lote_inicial" ayuda="Opcional." className="sm:col-span-2">
+                <input id="lote_inicial" name="lote_inicial" maxLength={40} className={`${inputCls} font-mono`} />
+              </Campo>
+              <Campo label="Vence el" htmlFor="vence_inicial" error={err.vence_inicial} className="sm:col-span-2" ayuda="Obligatorio si hay stock inicial.">
+                <input id="vence_inicial" name="vence_inicial" type="date" className={inputCls} />
+              </Campo>
+            </>
+          )}
         </div>
       </Tarjeta>
 

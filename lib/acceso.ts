@@ -10,14 +10,16 @@ import { db } from "./db";
 const MAX_POR_USUARIO = 5; // contraseñas mal seguidas para un mismo usuario
 const MAX_POR_IP = 20; // contraseñas mal desde una misma conexión (prueba muchos usuarios)
 const MINUTOS_BLOQUEO = 15;
+const EN_SERVIDOR = process.env.EN_SERVIDOR === "1";
 
 /** Datos de la petición: IP real del visitante, si llegó desde internet (por el túnel) y si es https. */
 export async function origenPeticion(): Promise<{ ip: string; remoto: boolean; https: boolean }> {
   const h = await headers();
   const cf = h.get("cf-connecting-ip");
   const reenviada = h.get("x-forwarded-for")?.split(",")[0]?.trim();
-  // Cloudflare agrega cf-connecting-ip / cf-ray a todo lo que pasa por el túnel.
-  const remoto = !!(cf || h.get("cf-ray"));
+  // Cloudflare agrega cf-connecting-ip / cf-ray a todo lo que pasa por el túnel. En un servidor de
+  // internet (EN_SERVIDOR=1, ver docs/servidor-oracle.md) todo llega desde afuera.
+  const remoto = EN_SERVIDOR || !!(cf || h.get("cf-ray"));
   const ip = cf ?? reenviada ?? h.get("x-real-ip") ?? "local";
   return {
     ip,

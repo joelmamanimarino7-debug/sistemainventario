@@ -6,6 +6,9 @@ import { Miniatura } from "@/components/Foto";
 import { Encabezado, Tarjeta, Vacio } from "@/components/ui";
 import { obtenerNegocio } from "@/lib/negocio";
 import { resumenInicio } from "@/lib/data/dashboard";
+import { etiquetaSucursal, haySucursales } from "@/lib/sucursales";
+import { pendientesDeRecibir } from "@/lib/traspasos";
+import { DIAS_AVISO, hayLotes, resumenVencimientos } from "@/lib/lotes";
 import { cantidad, dinero, nombreUnidad } from "@/lib/format";
 
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -34,14 +37,17 @@ function Indicador({ titulo, valor, detalle, href }: { titulo: string; valor: st
 export default async function InicioPage() {
   const yo = await exigirUsuario();
   const admin = yo.rol === "admin";
-  const r = resumenInicio();
+  const r = resumenInicio(yo.sucursalId);
+  const sucursal = etiquetaSucursal(yo.sucursalId);
+  const porRecibir = haySucursales() ? pendientesDeRecibir(yo.sucursalId) : 0;
+  const venc = hayLotes() ? resumenVencimientos(yo.sucursalId) : null;
   const maxDia = Math.max(1, ...r.dias.map((d) => d.total));
 
   return (
     <>
       <Encabezado
         titulo="Inicio"
-        descripcion={`${obtenerNegocio().nombre} · Hola, ${yo.nombre}`}
+        descripcion={`${obtenerNegocio().nombre}${sucursal ? ` · ${sucursal}` : ""} · Hola, ${yo.nombre}`}
         acciones={
           <>
             {admin && (
@@ -55,6 +61,35 @@ export default async function InicioPage() {
           </>
         }
       />
+
+      {porRecibir > 0 && (
+        <Link
+          href="/traspasos?estado=en_camino"
+          className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100"
+        >
+          <span>
+            ⇆ {porRecibir === 1 ? "Hay 1 traspaso" : `Hay ${porRecibir} traspasos`} de mercadería en camino
+            {yo.sucursalId != null ? " hacia esta sucursal" : ""}. Recíbelo cuando llegue para que entre al stock.
+          </span>
+          <span className="shrink-0 font-medium">Ver →</span>
+        </Link>
+      )}
+
+      {venc && ((venc.vencidos ?? 0) > 0 || (venc.por_vencer ?? 0) > 0) && (
+        <Link
+          href={(venc.vencidos ?? 0) > 0 ? "/vencimientos?filtro=vencidos" : "/vencimientos?filtro=90"}
+          className={`mb-6 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+            (venc.vencidos ?? 0) > 0 ? "border-red-300 bg-red-50 text-red-900 hover:bg-red-100" : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+          }`}
+        >
+          <span>
+            ⏳ {(venc.vencidos ?? 0) > 0 && <>{venc.vencidos} {venc.vencidos === 1 ? "lote vencido" : "lotes vencidos"}{admin && venc.valor_vencido > 0 ? ` (${dinero(venc.valor_vencido)} a costo)` : ""}</>}
+            {(venc.vencidos ?? 0) > 0 && (venc.por_vencer ?? 0) > 0 && " · "}
+            {(venc.por_vencer ?? 0) > 0 && <>{venc.por_vencer} {venc.por_vencer === 1 ? "lote vence" : "lotes vencen"} en los próximos {DIAS_AVISO} días</>}
+          </span>
+          <span className="shrink-0 font-medium">Ver →</span>
+        </Link>
+      )}
 
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Indicador

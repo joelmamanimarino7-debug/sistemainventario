@@ -5,6 +5,6 @@ import { productosParaEtiquetas, type ProductoEtiqueta } from "@/lib/data/produc
 
 /** Todos los productos activos, para «Agregar todos» en la pantalla de etiquetas. */
 export async function todosParaEtiquetas(): Promise<ProductoEtiqueta[]> {
-  await usuarioDeAccion();
-  return productosParaEtiquetas();
+  const yo = await usuarioDeAccion();
+  return productosParaEtiquetas(yo.sucursalId);
 }

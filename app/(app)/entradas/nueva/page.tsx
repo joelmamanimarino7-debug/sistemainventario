@@ -4,19 +4,30 @@ import { NuevaEntrada } from "@/components/NuevaEntrada";
 import { Encabezado } from "@/components/ui";
 import { listarProveedores } from "@/lib/data/catalogos";
 import { obtenerParaOperacion } from "@/lib/data/productos";
+import { ElegirSucursal } from "@/components/Sucursales";
+import { etiquetaSucursal, listarSucursales } from "@/lib/sucursales";
 
 export const metadata: Metadata = { title: "Nueva entrada" };
 
 export default async function NuevaEntradaPage({ searchParams }: { searchParams: Promise<{ producto?: string }> }) {
-  await exigirAdmin();
+  const yo = await exigirAdmin();
   const sp = await searchParams;
-  const productoInicial = sp.producto ? obtenerParaOperacion(Number(sp.producto)) : undefined;
+  if (yo.sucursalId == null) {
+    return (
+      <>
+        <Encabezado titulo="Nueva entrada de mercancía" />
+        <ElegirSucursal sucursales={listarSucursales()} accion="registrar la mercadería que llega" volver="/entradas/nueva" />
+      </>
+    );
+  }
+  const sucursal = etiquetaSucursal(yo.sucursalId);
+  const productoInicial = sp.producto ? obtenerParaOperacion(Number(sp.producto), yo.sucursalId) : undefined;
   const proveedores = listarProveedores(true).map((p) => ({ id: p.id, nombre: p.nombre }));
   return (
     <>
       <Encabezado
         titulo="Nueva entrada de mercancía"
-        descripcion="Registra lo que llegó de un proveedor o un reabastecimiento. El stock se suma automáticamente."
+        descripcion={`${sucursal ? `${sucursal} · ` : ""}Registra lo que llegó de un proveedor o un reabastecimiento. El stock se suma automáticamente.`}
         volver={{ href: "/entradas", texto: "Entradas" }}
       />
       <NuevaEntrada proveedores={proveedores} productoInicial={productoInicial} />

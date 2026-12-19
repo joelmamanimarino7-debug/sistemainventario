@@ -10,9 +10,12 @@ export type FilaUsuario = {
   ultimo_acceso: string | null;
   creado_en: string;
   ventas: number;
+  sucursal_id: number | null;
+  sucursal: string | null;
 };
 
-const SELECT = `SELECT u.id, u.nombre, u.usuario, u.rol, u.activo, u.ultimo_acceso, u.creado_en,
+const SELECT = `SELECT u.id, u.nombre, u.usuario, u.rol, u.activo, u.ultimo_acceso, u.creado_en, u.sucursal_id,
+  (SELECT s.nombre FROM sucursales s WHERE s.id = u.sucursal_id) AS sucursal,
   (SELECT COUNT(*) FROM ventas v WHERE v.usuario_id = u.id AND v.estado = 'completada') AS ventas
   FROM usuarios u`;
 

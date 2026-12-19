@@ -11,6 +11,7 @@ import { etiquetaMetodo } from "@/lib/config";
 import { obtenerNegocio } from "@/lib/negocio";
 import { obtenerVenta } from "@/lib/data/ventas";
 import { cantidad, dinero, fecha, nombreUnidad } from "@/lib/format";
+import { haySucursales } from "@/lib/sucursales";
 
 export const metadata: Metadata = { title: "Venta" };
 
@@ -180,6 +181,7 @@ export default async function VentaPage({
         <div className="space-y-6 self-start print:hidden">
           <Tarjeta titulo="Datos">
             <dl className="space-y-3 p-4">
+              {haySucursales() && <Dato etiqueta="Sucursal">{v.sucursal}</Dato>}
               <Dato etiqueta="Método de pago">{etiquetaMetodo(v.metodo_pago)}</Dato>
               {v.metodo_pago === "credito" && v.vence_en && <Dato etiqueta="Vence">{fecha(v.vence_en, false)}</Dato>}
               <Dato etiqueta="Cliente">

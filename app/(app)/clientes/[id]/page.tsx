@@ -47,7 +47,7 @@ export default async function ClientePage({
   const pendientes = ventas.filter((v) => v.pendiente > 0);
   const cobros = cobrosDeCliente(c.id);
   const compras = comprasDeCliente(c.id, 20);
-  const hayCaja = !!cajaAbierta();
+  const hayCaja = yo.sucursalId != null && !!cajaAbierta(yo.sucursalId);
 
   return (
     <>

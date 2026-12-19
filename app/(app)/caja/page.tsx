@@ -5,7 +5,10 @@ import { CuentaEfectivo, TablaMovimientosCaja, TablaPorMetodo } from "@/componen
 import { btnSecundario } from "@/components/estilos";
 import { Encabezado, Tarjeta } from "@/components/ui";
 import { exigirUsuario } from "@/lib/auth";
-import { cajaAbierta, calcularResumen, movimientosDeCaja, ultimoCierre } from "@/lib/caja";
+import { cajaAbierta, cajasAbiertas, calcularResumen, movimientosDeCaja, resumenDeCaja, ultimoCierre } from "@/lib/caja";
+import { elegirSucursal } from "@/app/actions/sucursales";
+import { ElegirSucursal } from "@/components/Sucursales";
+import { etiquetaSucursal, listarSucursales } from "@/lib/sucursales";
 import { dinero, fecha } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Caja" };
@@ -23,18 +26,68 @@ function Indicador({ titulo, valor, detalle }: { titulo: string; valor: string; 
 export default async function CajaPage() {
   const yo = await exigirUsuario();
   const admin = yo.rol === "admin";
-  const caja = cajaAbierta();
   const historial = admin ? (
     <Link href="/caja/historial" className={btnSecundario}>
       Historial de cierres
     </Link>
   ) : null;
 
-  if (!caja) {
-    const ultimo = ultimoCierre();
+  // Administrador viendo todas las sucursales: cómo está la caja de cada una.
+  if (yo.sucursalId == null) {
+    const abiertas = cajasAbiertas();
     return (
       <>
-        <Encabezado titulo="Caja" descripcion="La caja está cerrada. Ábrela para empezar a vender." acciones={historial} />
+        <Encabezado titulo="Caja" descripcion="Todas las sucursales" acciones={historial} />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <Tarjeta titulo="Cajas abiertas ahora" className="self-start overflow-hidden">
+            {abiertas.length === 0 ? (
+              <p className="p-4 text-sm text-gris-500">Ninguna sucursal tiene la caja abierta.</p>
+            ) : (
+              <ul className="divide-y divide-gris-100">
+                {abiertas.map((c) => {
+                  const r = resumenDeCaja(c);
+                  return (
+                    <li key={c.id}>
+                      {/* Entrar a la caja de esa sucursal (cambia la sucursal en la que se trabaja). */}
+                      <form action={elegirSucursal}>
+                        <input type="hidden" name="sucursal" value={c.sucursal_id} />
+                        <input type="hidden" name="volver" value="/caja" />
+                      <button className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-gris-50">
+                        <span>
+                          <span className="block font-medium text-gris-900">⌂ {c.sucursal}</span>
+                          <span className="block text-xs text-gris-500">
+                            Desde el {fecha(c.abierta_en)} · {c.abierta_por_nombre ?? "—"}
+                          </span>
+                        </span>
+                        <span className="tabular text-right">
+                          <span className="block font-medium">{dinero(r.totalVentas - r.totalDevoluciones)}</span>
+                          <span className="block text-xs text-gris-500">{r.numVentas} ventas</span>
+                        </span>
+                      </button>
+                      </form>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Tarjeta>
+          <ElegirSucursal sucursales={listarSucursales()} accion="trabajar con la caja" volver="/caja" />
+        </div>
+      </>
+    );
+  }
+
+  const caja = cajaAbierta(yo.sucursalId);
+  const sucursal = etiquetaSucursal(yo.sucursalId);
+  if (!caja) {
+    const ultimo = ultimoCierre(yo.sucursalId);
+    return (
+      <>
+        <Encabezado
+          titulo="Caja"
+          descripcion={`${sucursal ? `${sucursal} · ` : ""}La caja está cerrada. Ábrela para empezar a vender.`}
+          acciones={historial}
+        />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
           <Tarjeta titulo="Abrir caja" className="self-start">
             <div className="p-4">
@@ -69,7 +122,7 @@ export default async function CajaPage() {
     <>
       <Encabezado
         titulo="Caja abierta"
-        descripcion={`Desde el ${fecha(caja.abierta_en)} · abrió ${caja.abierta_por_nombre ?? "—"} con ${dinero(caja.monto_inicial)}`}
+        descripcion={`${sucursal ? `${sucursal} · ` : ""}Desde el ${fecha(caja.abierta_en)} · abrió ${caja.abierta_por_nombre ?? "—"} con ${dinero(caja.monto_inicial)}`}
         acciones={historial}
       />
 

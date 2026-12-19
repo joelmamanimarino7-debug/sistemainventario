@@ -53,6 +53,9 @@ para los celulares conectados al **mismo wifi**, por ejemplo `https://192.168.1.
 - **Ver el sistema desde casa** con Cloudflare Tunnel (gratis, sin servidor): guía paso a paso en
   [docs/acceso-remoto.md](docs/acceso-remoto.md). Desde internet, el inicio de sesión se bloquea 15 minutos
   tras 5 contraseñas equivocadas (dentro del negocio no) y el primer administrador solo se puede crear desde el negocio.
+- **Demo para clientes sin tu computadora:** gratis en Render, con link fijo y datos de ejemplo que se
+  reinician solos: [docs/render.md](docs/render.md). Servidor propio (Oracle u otro):
+  [docs/servidor-oracle.md](docs/servidor-oracle.md) y `scripts/servidor/`.
 
 ### Datos de ejemplo
 
@@ -153,6 +156,46 @@ Módulo opcional: se activa en **Configuración → Funciones según el tipo de 
 - En la ficha de la prenda se ve la **tabla tallas × colores** con el stock de cada una (rojo = agotado, ámbar = stock bajo), un botón para **agregar más tallas o colores** y otro para **imprimir las etiquetas de todas** (una por prenda en stock).
 - Al editar una talla, por defecto los cambios de nombre, precios, categoría, marca, foto, etc. se aplican a **todas las tallas y colores** de la prenda.
 - El Excel de productos tiene la columna **Talla**.
+
+## Sucursales
+
+Módulo opcional para negocios con varios locales: se activa en **Configuración → Funciones según el tipo de
+negocio → Sucursales**. Sin él, todo funciona como siempre (todo está en la sucursal «Principal»).
+
+- **Sucursales** (menú Administración): nombre, dirección y teléfono de cada local (salen en su nota de venta).
+- **Un solo catálogo y los mismos precios**; **cada sucursal tiene su propio stock** (tabla `existencias`).
+  `productos.stock` es el total de todas; lo mantiene `registrarMovimiento`, que ahora pide la sucursal.
+- **En qué sucursal se trabaja:** el vendedor, en la suya (se asigna en Usuarios). El administrador la elige
+  arriba en el menú, o «Todas las sucursales» para ver el total; para vender, abrir caja, recibir mercadería o
+  ajustar, el sistema le pide elegir una.
+- **Caja por sucursal:** una caja abierta a la vez en cada local.
+- **Traspasos:** el administrador envía mercadería de su sucursal a otra; sale del origen al enviarla y entra al
+  destino cuando allá confirman cuánto llegó (si llega menos, se pide una nota y queda el faltante a costo).
+  Un traspaso en camino se puede anular y la mercadería vuelve al origen.
+- **El buscador** avisa si un producto agotado aquí está en otra sucursal («También en Centro: 3»).
+- **Reportes, ventas, movimientos, entradas, ajustes y exportaciones a Excel** muestran la sucursal elegida o
+  todas; en «Todas», Reportes compara las sucursales (ventas, ganancia y stock a costo).
+- No se puede apagar el módulo mientras otras sucursales tengan mercadería, ni desactivar una sucursal con
+  stock, caja abierta, traspasos en camino o vendedores asignados.
+- Para varias sucursales el sistema debe estar en un servidor en internet (todas usan la misma base).
+
+## Lotes y fechas de vencimiento (farmacia)
+
+Módulo opcional: **Configuración → Funciones según el tipo de negocio → Lotes y fechas de vencimiento**, y en
+cada producto que lo necesite, la casilla **«Controlar lotes y fecha de vencimiento»** (un termómetro no la
+necesita; un medicamento sí).
+
+- **Entradas:** cada medicamento pide su número de lote (opcional) y su fecha de vencimiento (obligatoria). Si
+  llegó en dos lotes, se agrega dos veces.
+- **Ventas:** sale primero el lote que vence antes y **no se puede vender lo vencido**. El buscador muestra la
+  fecha del lote que se vende.
+- **Devoluciones y anulaciones** vuelven al mismo lote; **traspasos** llevan el lote y la fecha a la otra sucursal.
+- **Vencimientos** (menú Inventario): lotes vencidos y por vencer en 30, 60 o 90 días, con botón para **dar de
+  baja** lo vencido (queda como ajuste «Producto vencido», valorizado a costo). Inicio avisa cuántos lotes
+  vencieron o vencen en los próximos 90 días.
+- La ficha de cada producto muestra sus lotes, su fecha y cuál se vende primero.
+- Tablas `lotes` y `movimiento_lotes`; `registrarMovimiento` reparte cada movimiento entre los lotes. El stock
+  que había antes de activar el control queda en un lote «sin fecha».
 
 ## Respaldos
 

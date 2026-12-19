@@ -7,6 +7,7 @@ import { Encabezado, Etiqueta, Tarjeta, Vacio } from "@/components/ui";
 import { etiquetaMetodo, METODOS_PAGO } from "@/lib/config";
 import { listarVentas } from "@/lib/data/ventas";
 import { cantidad, dinero, fecha } from "@/lib/format";
+import { etiquetaSucursal, haySucursales } from "@/lib/sucursales";
 
 export const metadata: Metadata = { title: "Ventas" };
 
@@ -18,14 +19,16 @@ export default async function VentasPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const pagina = Math.max(1, Number(sp.pagina) || 1);
   const metodo = METODOS_PAGO.some((m) => m.valor === sp.metodo) ? sp.metodo : undefined;
-  const { ventas, total, importe } = listarVentas({ desde: sp.desde, hasta: sp.hasta, metodo, pagina });
+  const { ventas, total, importe } = listarVentas({ desde: sp.desde, hasta: sp.hasta, metodo, pagina, sucursal: yo.sucursalId });
+  const sucursal = etiquetaSucursal(yo.sucursalId);
+  const conSucursal = haySucursales() && yo.sucursalId == null;
   const hayFiltros = !!(sp.desde || sp.hasta || metodo);
 
   return (
     <>
       <Encabezado
         titulo="Ventas"
-        descripcion={`${total} ${total === 1 ? "venta" : "ventas"} · ${dinero(importe)}${hayFiltros ? " en el periodo filtrado" : " en total"}`}
+        descripcion={`${sucursal ? `${sucursal} · ` : ""}${total} ${total === 1 ? "venta" : "ventas"} · ${dinero(importe)}${hayFiltros ? " en el periodo filtrado" : " en total"}`}
         acciones={
           <>
             {admin && (
@@ -90,6 +93,7 @@ export default async function VentasPage({ searchParams }: { searchParams: Promi
                   <tr>
                     <th className={thCls}>Folio</th>
                     <th className={thCls}>Fecha</th>
+                    {conSucursal && <th className={thCls}>Sucursal</th>}
                     <th className={thCls}>Cliente</th>
                     <th className={thCls}>Pago</th>
                     <th className={`${thCls} text-right`}>Artículos</th>
@@ -116,6 +120,7 @@ export default async function VentasPage({ searchParams }: { searchParams: Promi
                         )}
                       </td>
                       <td className={`${tdCls} whitespace-nowrap`}>{fecha(v.creado_en)}</td>
+                      {conSucursal && <td className={`${tdCls} whitespace-nowrap`}>{v.sucursal}</td>}
                       <td className={tdCls}>{v.cliente ?? <span className="text-gris-400">—</span>}</td>
                       <td className={tdCls}>{etiquetaMetodo(v.metodo_pago)}</td>
                       <td className={`${tdCls} tabular text-right`}>{cantidad(v.unidades)}</td>

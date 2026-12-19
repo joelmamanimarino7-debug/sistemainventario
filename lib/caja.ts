@@ -3,10 +3,12 @@ import { METODOS_PAGO } from "./config";
 import { db, ErrorNegocio } from "./db";
 
 // Caja: turnos de caja (apertura → ventas, devoluciones, entradas y salidas de efectivo → cierre).
-// Solo hay una caja abierta a la vez para todo el negocio.
+// Una caja abierta a la vez por sucursal (sin el módulo de sucursales: una para todo el negocio).
 
 export type Caja = {
   id: number;
+  sucursal_id: number;
+  sucursal: string;
   estado: "abierta" | "cerrada";
   abierta_por: number;
   abierta_por_nombre: string | null;
@@ -49,14 +51,15 @@ export type MovimientoCaja = {
 };
 
 const SELECT = `
-  SELECT c.*, ua.nombre AS abierta_por_nombre, uc.nombre AS cerrada_por_nombre
+  SELECT c.*, ua.nombre AS abierta_por_nombre, uc.nombre AS cerrada_por_nombre, su.nombre AS sucursal
   FROM cajas c
+  JOIN sucursales su ON su.id = c.sucursal_id
   LEFT JOIN usuarios ua ON ua.id = c.abierta_por
   LEFT JOIN usuarios uc ON uc.id = c.cerrada_por
 `;
 
-export function cajaAbierta(): Caja | undefined {
-  return db.prepare(`${SELECT} WHERE c.estado = 'abierta'`).get() as Caja | undefined;
+export function cajaAbierta(sucursalId: number): Caja | undefined {
+  return db.prepare(`${SELECT} WHERE c.estado = 'abierta' AND c.sucursal_id = ?`).get(sucursalId) as Caja | undefined;
 }
 
 export function obtenerCaja(id: number): Caja | undefined {
@@ -64,8 +67,10 @@ export function obtenerCaja(id: number): Caja | undefined {
 }
 
 /** Para usar dentro de la transacción de una venta o devolución. */
-export function idCajaAbierta(accion: string): number {
-  const c = db.prepare("SELECT id FROM cajas WHERE estado = 'abierta'").get() as { id: number } | undefined;
+export function idCajaAbierta(sucursalId: number, accion: string): number {
+  const c = db.prepare("SELECT id FROM cajas WHERE estado = 'abierta' AND sucursal_id = ?").get(sucursalId) as
+    | { id: number }
+    | undefined;
   if (!c) throw new ErrorNegocio(`La caja está cerrada. Ábrela en «Caja» para poder ${accion}.`);
   return c.id;
 }
@@ -166,14 +171,23 @@ export function ventasDeCaja(cajaId: number): VentaDeCaja[] {
     .all(cajaId) as VentaDeCaja[];
 }
 
-export function listarCajas(pagina = 1, porPagina = 30): { cajas: Caja[]; total: number } {
-  const total = (db.prepare("SELECT COUNT(*) AS n FROM cajas").get() as { n: number }).n;
+/** Cajas de una sucursal, o de todas con `null`. */
+export function listarCajas(sucursalId: number | null, pagina = 1, porPagina = 30): { cajas: Caja[]; total: number } {
+  const donde = sucursalId == null ? "1 = 1" : `c.sucursal_id = ${Math.trunc(sucursalId)}`;
+  const total = (db.prepare(`SELECT COUNT(*) AS n FROM cajas c WHERE ${donde}`).get() as { n: number }).n;
   const cajas = db
-    .prepare(`${SELECT} ORDER BY c.id DESC LIMIT ? OFFSET ?`)
+    .prepare(`${SELECT} WHERE ${donde} ORDER BY c.id DESC LIMIT ? OFFSET ?`)
     .all(porPagina, (Math.max(1, pagina) - 1) * porPagina) as Caja[];
   return { cajas, total };
 }
 
-export function ultimoCierre(): Caja | undefined {
-  return db.prepare(`${SELECT} WHERE c.estado = 'cerrada' ORDER BY c.id DESC LIMIT 1`).get() as Caja | undefined;
+export function ultimoCierre(sucursalId: number): Caja | undefined {
+  return db
+    .prepare(`${SELECT} WHERE c.estado = 'cerrada' AND c.sucursal_id = ? ORDER BY c.id DESC LIMIT 1`)
+    .get(sucursalId) as Caja | undefined;
+}
+
+/** Cajas abiertas ahora en cada sucursal (para que el administrador vea todas). */
+export function cajasAbiertas(): Caja[] {
+  return db.prepare(`${SELECT} WHERE c.estado = 'abierta' ORDER BY c.sucursal_id`).all() as Caja[];
 }

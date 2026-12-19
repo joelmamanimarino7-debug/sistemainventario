@@ -17,6 +17,7 @@ export default async function NuevoProductoPage() {
         marcas={listarCatalogo("marcas")}
         proveedores={listarProveedores()}
         conTallas={obtenerModulos().tallas}
+        conLotes={obtenerModulos().lotes}
       />
     </div>
   );

@@ -10,9 +10,9 @@ import { obtenerProducto } from "@/lib/data/productos";
 export const metadata: Metadata = { title: "Editar producto" };
 
 export default async function EditarProductoPage({ params }: { params: Promise<{ id: string }> }) {
-  await exigirAdmin();
+  const yo = await exigirAdmin();
   const { id } = await params;
-  const producto = obtenerProducto(Number(id));
+  const producto = obtenerProducto(Number(id), yo.sucursalId);
   if (!producto) notFound();
   return (
     <div className="max-w-4xl">
@@ -27,6 +27,7 @@ export default async function EditarProductoPage({ params }: { params: Promise<{
         marcas={listarCatalogo("marcas")}
         proveedores={listarProveedores()}
         conTallas={obtenerModulos().tallas}
+        conLotes={obtenerModulos().lotes}
       />
     </div>
   );

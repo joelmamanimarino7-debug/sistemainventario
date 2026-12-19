@@ -11,7 +11,17 @@ import { Miniatura } from "./Foto";
 import { btnFantasma, btnPrimario, btnSecundario, inputCls, tdCls, thCls } from "./estilos";
 import { Aviso, Campo, Tarjeta, Vacio } from "./ui";
 
-type Renglon = { producto: ProductoBusqueda; cantidad: string; costo: string };
+/** `clave`: los medicamentos pueden llegar en dos lotes, así que el mismo producto puede ir en dos renglones. */
+type Renglon = { clave: number; producto: ProductoBusqueda; cantidad: string; costo: string; lote: string; vence: string };
+let siguienteClave = 1;
+const nuevo = (p: ProductoBusqueda): Renglon => ({
+  clave: siguienteClave++,
+  producto: p,
+  cantidad: "1",
+  costo: centavosAInput(p.precio_costo),
+  lote: "",
+  vence: "",
+});
 
 export function NuevaEntrada({
   proveedores,
@@ -23,7 +33,7 @@ export function NuevaEntrada({
   const router = useRouter();
   const buscador = useRef<BuscadorRef>(null);
   const [renglones, setRenglones] = useState<Renglon[]>(
-    productoInicial ? [{ producto: productoInicial, cantidad: "1", costo: centavosAInput(productoInicial.precio_costo) }] : [],
+    productoInicial ? [nuevo(productoInicial)] : [],
   );
   const [proveedorId, setProveedorId] = useState("");
   const [referencia, setReferencia] = useState("");
@@ -35,17 +45,18 @@ export function NuevaEntrada({
   function agregar(p: ProductoBusqueda) {
     setError(null);
     setRenglones((rs) => {
-      const i = rs.findIndex((r) => r.producto.id === p.id);
+      // Con lotes: cada lote es un renglón aparte (otra fecha de vencimiento).
+      const i = p.controla_vencimiento ? -1 : rs.findIndex((r) => r.producto.id === p.id);
       if (i >= 0) {
         const copia = [...rs];
         copia[i] = { ...copia[i], cantidad: String((Number(copia[i].cantidad) || 0) + 1) };
         return copia;
       }
-      return [...rs, { producto: p, cantidad: "1", costo: centavosAInput(p.precio_costo) }];
+      return [...rs, nuevo(p)];
     });
   }
 
-  const cambiar = (i: number, campo: "cantidad" | "costo", valor: string) =>
+  const cambiar = (i: number, campo: "cantidad" | "costo" | "lote" | "vence", valor: string) =>
     setRenglones((rs) => rs.map((r, j) => (j === i ? { ...r, [campo]: valor } : r)));
   const quitar = (i: number) => setRenglones((rs) => rs.filter((_, j) => j !== i));
 
@@ -54,6 +65,7 @@ export function NuevaEntrada({
     0,
   );
   const unidades = renglones.reduce((s, r) => s + (Number(r.cantidad) || 0), 0);
+  const conLotes = renglones.some((r) => r.producto.controla_vencimiento);
 
   function guardar() {
     setError(null);
@@ -61,9 +73,16 @@ export function NuevaEntrada({
       productoId: r.producto.id,
       cantidad: Number(r.cantidad),
       costoUnitario: aCentavos(r.costo) ?? 0,
+      lote: r.producto.controla_vencimiento ? r.lote.trim() || null : null,
+      vence: r.producto.controla_vencimiento ? r.vence || null : null,
     }));
     if (datos.some((d) => !(d.cantidad > 0))) {
       setError("Revisa las cantidades: todas deben ser mayores a 0.");
+      return;
+    }
+    const sinFecha = renglones.find((r) => r.producto.controla_vencimiento && !r.vence);
+    if (sinFecha) {
+      setError(`Escribe la fecha de vencimiento de "${sinFecha.producto.nombre}".`);
       return;
     }
     startTransition(async () => {
@@ -100,6 +119,7 @@ export function NuevaEntrada({
                 <thead>
                   <tr>
                     <th className={thCls}>Producto</th>
+                    {conLotes && <th className={thCls}>Lote y vencimiento</th>}
                     <th className={`${thCls} w-28 text-right`}>Cantidad</th>
                     <th className={`${thCls} w-32 text-right`}>Costo unit.</th>
                     <th className={`${thCls} text-right`}>Subtotal</th>
@@ -110,7 +130,7 @@ export function NuevaEntrada({
                   {renglones.map((r, i) => {
                     const sub = Math.round((Number(r.cantidad) || 0) * (aCentavos(r.costo) ?? 0));
                     return (
-                      <tr key={r.producto.id}>
+                      <tr key={r.clave}>
                         <td className={tdCls}>
                           <div className="flex items-center gap-3">
                             <Miniatura imagen={r.producto.imagen} alt="" tam={44} />
@@ -123,6 +143,32 @@ export function NuevaEntrada({
                             </div>
                           </div>
                         </td>
+                        {conLotes && (
+                          <td className={tdCls}>
+                            {r.producto.controla_vencimiento ? (
+                              <div className="flex min-w-56 gap-1.5">
+                                <input
+                                  value={r.lote}
+                                  onChange={(e) => cambiar(i, "lote", e.target.value)}
+                                  placeholder="N.º de lote"
+                                  maxLength={40}
+                                  className={`${inputCls} !w-28 font-mono`}
+                                  aria-label={`Lote de ${r.producto.nombre}`}
+                                />
+                                <input
+                                  type="date"
+                                  value={r.vence}
+                                  onChange={(e) => cambiar(i, "vence", e.target.value)}
+                                  className={`${inputCls} !w-36 ${r.vence ? "" : "border-amber-400"}`}
+                                  aria-label={`Vencimiento de ${r.producto.nombre}`}
+                                  title="Fecha de vencimiento"
+                                />
+                              </div>
+                            ) : (
+                              <span className="text-xs text-gris-400">No lleva lote</span>
+                            )}
+                          </td>
+                        )}
                         <td className={tdCls}>
                           <input
                             type="number"
@@ -154,6 +200,11 @@ export function NuevaEntrada({
                   })}
                 </tbody>
               </table>
+              {conLotes && (
+                <p className="border-t border-gris-100 px-4 py-2 text-xs text-gris-500">
+                  ¿Llegó un medicamento en dos lotes con distinta fecha? Agrégalo otra vez desde el buscador: cada lote va en su renglón.
+                </p>
+              )}
             </div>
           )}
         </Tarjeta>

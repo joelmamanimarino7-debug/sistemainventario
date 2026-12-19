@@ -77,16 +77,26 @@ export function FormMiClave() {
   );
 }
 
-export type DatosUsuario = { id: number; nombre: string; usuario: string; rol: "admin" | "vendedor"; activo: number };
+export type DatosUsuario = {
+  id: number;
+  nombre: string;
+  usuario: string;
+  rol: "admin" | "vendedor";
+  activo: number;
+  sucursal_id: number | null;
+};
 
 export function FormUsuario({
   usuario,
   roles,
   esYo,
+  sucursales,
 }: {
   usuario?: DatosUsuario;
   roles: { valor: string; texto: string; descripcion: string }[];
   esYo?: boolean;
+  /** Solo con el módulo de sucursales. */
+  sucursales?: { id: number; nombre: string }[];
 }) {
   const { estado, onSubmit, pendiente } = useFormAccion(guardarUsuario);
   const c = estado.campos ?? {};
@@ -135,6 +145,24 @@ export function FormUsuario({
             </div>
             {c.rol && <p className="mt-1 text-xs text-red-600">{c.rol}</p>}
           </fieldset>
+          {sucursales && sucursales.length > 0 && (
+            <Campo
+              label="Sucursal"
+              htmlFor="sucursal_id"
+              error={c.sucursal_id}
+              className="sm:col-span-2"
+              ayuda="Vendedor: el local donde trabaja (solo vende y ve el stock de ahí). Administrador: con cuál empieza al entrar; puede cambiarla desde el menú."
+            >
+              <select id="sucursal_id" name="sucursal_id" defaultValue={u?.sucursal_id ?? ""} className={inputCls}>
+                <option value="">Todas (solo administradores)</option>
+                {sucursales.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nombre}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+          )}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gris-100 px-5 py-3">
           {estado.error && (
@@ -159,7 +187,7 @@ export function FormConfiguracion({
   modulos,
 }: {
   negocio: { nombre: string; direccion: string; telefono: string; nit: string; mensajeTicket: string };
-  modulos: { tallas: boolean };
+  modulos: { tallas: boolean; sucursales: boolean; lotes: boolean };
 }) {
   const { estado, onSubmit, pendiente } = useFormAccion(guardarConfiguracion);
   const c = estado.campos ?? {};
@@ -191,6 +219,26 @@ export function FormConfiguracion({
                 <span className="block text-gris-500">
                   Para ropa y calzado. Al registrar un producto puedes crear la prenda con todas sus tallas y colores de una vez,
                   cada una con su código, su etiqueta y su stock.
+                </span>
+              </span>
+            </label>
+            <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-lg border border-gris-200 p-3 text-sm has-[:checked]:border-acento-600 has-[:checked]:bg-acento-50/50">
+              <input type="checkbox" name="modulo_sucursales" value="1" defaultChecked={modulos.sucursales} className="mt-0.5 accent-acento-700" />
+              <span>
+                <span className="block font-medium text-gris-900">Sucursales</span>
+                <span className="block text-gris-500">
+                  Para negocios con varios locales: cada sucursal con su stock, su caja y sus vendedores, traspasos de mercadería
+                  entre sucursales y reportes por sucursal y del total. Las sucursales se crean en «Sucursales».
+                </span>
+              </span>
+            </label>
+            <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-lg border border-gris-200 p-3 text-sm has-[:checked]:border-acento-600 has-[:checked]:bg-acento-50/50">
+              <input type="checkbox" name="modulo_lotes" value="1" defaultChecked={modulos.lotes} className="mt-0.5 accent-acento-700" />
+              <span>
+                <span className="block font-medium text-gris-900">Lotes y fechas de vencimiento</span>
+                <span className="block text-gris-500">
+                  Para farmacias y alimentos: cada producto que lo necesite se lleva por lotes con su fecha de vencimiento. Al
+                  vender sale primero lo que vence antes, no se vende lo vencido y avisa lo que está por vencer.
                 </span>
               </span>
             </label>

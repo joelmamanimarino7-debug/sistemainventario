@@ -11,6 +11,7 @@ import { movimientosDeCaja, obtenerCaja, resumenDeCaja, ventasDeCaja } from "@/l
 import { etiquetaMetodo } from "@/lib/config";
 import { dinero, fecha } from "@/lib/format";
 import { obtenerNegocio } from "@/lib/negocio";
+import { haySucursales } from "@/lib/sucursales";
 
 export const metadata: Metadata = { title: "Cierre de caja" };
 
@@ -40,7 +41,7 @@ export default async function CierrePage({
       <div className="print:hidden">
         <Encabezado
           titulo={`Cierre de caja #${c.id}`}
-          descripcion={`${fecha(c.abierta_en)} → ${fecha(c.cerrada_en)}`}
+          descripcion={`${haySucursales() ? `${c.sucursal} · ` : ""}${fecha(c.abierta_en)} → ${fecha(c.cerrada_en)}`}
           volver={yo.rol === "admin" ? { href: "/caja/historial", texto: "Historial de cierres" } : { href: "/caja", texto: "Caja" }}
           acciones={<BotonImprimir />}
         />
@@ -54,7 +55,8 @@ export default async function CierrePage({
       <div className="mb-4 hidden text-center print:block">
         <p className="font-display text-lg font-semibold">{negocio.nombre}</p>
         <p className="text-sm">
-          Cierre de caja #{c.id} · {fecha(c.abierta_en)} → {fecha(c.cerrada_en)}
+          Cierre de caja #{c.id}
+          {haySucursales() && <> · {c.sucursal}</>} · {fecha(c.abierta_en)} → {fecha(c.cerrada_en)}
         </p>
       </div>
 

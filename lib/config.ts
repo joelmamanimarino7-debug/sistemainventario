@@ -29,6 +29,7 @@ export function etiquetaMetodo(valor: string) {
 export const MOTIVOS_AJUSTE = [
   "Conteo físico",
   "Producto dañado o roto",
+  "Producto vencido",
   "Pérdida o robo",
   "Uso interno",
   "Regalo o muestra",

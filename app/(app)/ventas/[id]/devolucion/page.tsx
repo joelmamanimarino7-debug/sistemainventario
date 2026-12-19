@@ -9,17 +9,27 @@ import { cajaAbierta } from "@/lib/caja";
 import { Encabezado } from "@/components/ui";
 import { obtenerVenta } from "@/lib/data/ventas";
 import { dinero, fecha } from "@/lib/format";
+import { ElegirSucursal } from "@/components/Sucursales";
+import { listarSucursales } from "@/lib/sucursales";
 
 export const metadata: Metadata = { title: "Devolución" };
 
 export default async function DevolucionPage({ params }: { params: Promise<{ id: string }> }) {
-  await exigirUsuario();
+  const yo = await exigirUsuario();
   const { id } = await params;
   const datos = obtenerVenta(Number(id));
   if (!datos) notFound();
   const { venta: v, detalle } = datos;
   if (v.estado !== "completada") redirect(`/ventas/${v.id}`);
-  const hayCaja = !!cajaAbierta();
+  if (yo.sucursalId == null) {
+    return (
+      <>
+        <Encabezado titulo={`Devolución de la venta #${v.id}`} volver={{ href: `/ventas/${v.id}`, texto: `Venta #${v.id}` }} />
+        <ElegirSucursal sucursales={listarSucursales()} accion="registrar la devolución" volver={`/ventas/${v.id}/devolucion`} />
+      </>
+    );
+  }
+  const hayCaja = !!cajaAbierta(yo.sucursalId);
 
   return (
     <>

@@ -4,6 +4,7 @@ import { btnPrimario, tdCls, thCls } from "@/components/estilos";
 import { Aviso, Encabezado, Etiqueta, Tarjeta } from "@/components/ui";
 import { exigirAdmin } from "@/lib/auth";
 import { listarUsuarios } from "@/lib/data/usuarios";
+import { haySucursales } from "@/lib/sucursales";
 import { fecha } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Usuarios" };
@@ -12,6 +13,7 @@ export default async function UsuariosPage({ searchParams }: { searchParams: Pro
   const yo = await exigirAdmin();
   const sp = await searchParams;
   const usuarios = listarUsuarios();
+  const conSucursal = haySucursales();
   return (
     <>
       <Encabezado
@@ -36,6 +38,7 @@ export default async function UsuariosPage({ searchParams }: { searchParams: Pro
                 <th className={thCls}>Nombre</th>
                 <th className={thCls}>Usuario</th>
                 <th className={thCls}>Rol</th>
+                {conSucursal && <th className={thCls}>Sucursal</th>}
                 <th className={`${thCls} text-right`}>Ventas</th>
                 <th className={thCls}>Último acceso</th>
               </tr>
@@ -58,6 +61,7 @@ export default async function UsuariosPage({ searchParams }: { searchParams: Pro
                   <td className={tdCls}>
                     {u.rol === "admin" ? <Etiqueta tono="acento">Administrador</Etiqueta> : <Etiqueta tono="azul">Vendedor</Etiqueta>}
                   </td>
+                  {conSucursal && <td className={`${tdCls} whitespace-nowrap text-gris-600`}>{u.sucursal ?? "Todas"}</td>}
                   <td className={`${tdCls} tabular text-right`}>{u.ventas}</td>
                   <td className={`${tdCls} whitespace-nowrap text-gris-600`}>{u.ultimo_acceso ? fecha(u.ultimo_acceso) : "Nunca"}</td>
                 </tr>

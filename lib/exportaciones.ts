@@ -13,16 +13,24 @@ import {
   ventasPorProducto,
 } from "./data/reportes";
 import { listarVentas } from "./data/ventas";
+import { haySucursales } from "./sucursales";
 import { db } from "./db";
 import { agregarHoja, agregarHojaSimple, bs, fechaExcel, nuevoLibro } from "./excel";
 import { obtenerNegocio } from "./negocio";
 
-const TIPOS_MOV: Record<string, string> = { entrada: "Entrada", venta: "Venta", ajuste: "Ajuste", devolucion: "Devolución" };
+const TIPOS_MOV: Record<string, string> = {
+  entrada: "Entrada",
+  venta: "Venta",
+  ajuste: "Ajuste",
+  devolucion: "Devolución",
+  traspaso: "Traspaso",
+};
 const fmt = (s: string) => s.split("-").reverse().join("/");
 
 export function libroVentas(p: Partial<Periodo>): ExcelJS.Workbook {
   const libro = nuevoLibro();
-  const { ventas } = listarVentas({ desde: p.desde, hasta: p.hasta, porPagina: 1_000_000 });
+  const { ventas } = listarVentas({ desde: p.desde, hasta: p.hasta, sucursal: p.sucursal, porPagina: 1_000_000 });
+  const conSucursal = haySucursales();
   agregarHoja(
     libro,
     "Ventas",
@@ -30,6 +38,7 @@ export function libroVentas(p: Partial<Periodo>): ExcelJS.Workbook {
       { titulo: "Folio", ancho: 8, valor: (v) => v.id },
       { titulo: "Fecha", ancho: 17, formato: "fecha", valor: (v) => fechaExcel(v.creado_en) },
       { titulo: "Estado", ancho: 11, valor: (v) => (v.estado === "cancelada" ? "Anulada" : "Completada") },
+      ...(conSucursal ? [{ titulo: "Sucursal", ancho: 16, valor: (v: (typeof ventas)[number]) => v.sucursal }] : []),
       { titulo: "Cliente", ancho: 20, valor: (v) => v.cliente },
       { titulo: "Vendedor", ancho: 18, valor: (v) => v.vendedor },
       { titulo: "Método de pago", ancho: 16, valor: (v) => etiquetaMetodo(v.metodo_pago) },
@@ -46,9 +55,10 @@ export function libroVentas(p: Partial<Periodo>): ExcelJS.Workbook {
   );
 
   const w: string[] = [];
-  const params: string[] = [];
+  const params: (string | number)[] = [];
   if (p.desde) (w.push("v.creado_en >= ?"), params.push(`${p.desde} 00:00:00`));
   if (p.hasta) (w.push("v.creado_en <= ?"), params.push(`${p.hasta} 23:59:59`));
+  if (p.sucursal != null) (w.push("v.sucursal_id = ?"), params.push(p.sucursal));
   const where = w.length ? `WHERE ${w.join(" AND ")}` : "";
   type Det = {
     venta_id: number; creado_en: string; estado: string; codigo: string; producto: string; unidad: string;
@@ -243,7 +253,7 @@ export function libroReporte(p: Periodo): ExcelJS.Workbook {
       { titulo: "Valor a costo", ancho: 14, formato: "dinero", valor: (x) => bs(x.valor_costo) },
       { titulo: "Valor a venta", ancho: 14, formato: "dinero", valor: (x) => bs(x.valor_venta) },
     ],
-    inventarioPorCategoria(),
+    inventarioPorCategoria(p.sucursal ?? null),
   );
   return libro;
 }

@@ -9,6 +9,7 @@ import { Encabezado, Etiqueta, Tarjeta, Vacio } from "@/components/ui";
 import { listarCatalogo } from "@/lib/data/catalogos";
 import { buscarProductos, type FiltrosProductos, POR_PAGINA } from "@/lib/data/productos";
 import { cantidad, dinero, medidas, nombreUnidad } from "@/lib/format";
+import { etiquetaSucursal } from "@/lib/sucursales";
 
 export const metadata: Metadata = { title: "Productos" };
 
@@ -29,6 +30,7 @@ export default async function ProductosPage({ searchParams }: { searchParams: Pr
   const estado = (ESTADOS.some((e) => e.valor === sp.estado) ? sp.estado : "activos") as FiltrosProductos["estado"];
   const pagina = Math.max(1, Number(sp.pagina) || 1);
   const filtros: FiltrosProductos = {
+    sucursal: yo.sucursalId,
     q: sp.q,
     categoria: Number(sp.categoria) || undefined,
     marca: Number(sp.marca) || undefined,
@@ -44,7 +46,10 @@ export default async function ProductosPage({ searchParams }: { searchParams: Pr
     <>
       <Encabezado
         titulo="Productos"
-        descripcion={`${total} ${total === 1 ? "producto" : "productos"}`}
+        descripcion={`${total} ${total === 1 ? "producto" : "productos"}${(() => {
+          const s = etiquetaSucursal(yo.sucursalId);
+          return s ? ` · stock de ${s === "Todas las sucursales" ? "todas las sucursales" : s}` : "";
+        })()}`}
         acciones={
           admin && (
             <>

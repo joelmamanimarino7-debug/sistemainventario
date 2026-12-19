@@ -55,16 +55,28 @@ export function guardarNegocio(datos: Negocio) {
 export type Modulos = {
   /** Tallas y colores (ropa, calzado): crear una prenda con todas sus tallas y colores de una vez. */
   tallas: boolean;
+  /** Varias sucursales: stock por local, traspasos, caja y vendedores por sucursal. */
+  sucursales: boolean;
+  /** Lotes y fechas de vencimiento (farmacia, alimentos). */
+  lotes: boolean;
 };
 
-const CLAVES_MODULOS: Record<keyof Modulos, string> = { tallas: "modulo_tallas" };
+const CLAVES_MODULOS: Record<keyof Modulos, string> = {
+  tallas: "modulo_tallas",
+  sucursales: "modulo_sucursales",
+  lotes: "modulo_lotes",
+};
 
 export function obtenerModulos(): Modulos {
   const filas = db
     .prepare(`SELECT clave, valor FROM configuracion WHERE clave IN (${Object.values(CLAVES_MODULOS).map(() => "?").join(",")})`)
     .all(...Object.values(CLAVES_MODULOS)) as { clave: string; valor: string | null }[];
   const activos = new Set(filas.filter((f) => f.valor === "1").map((f) => f.clave));
-  return { tallas: activos.has(CLAVES_MODULOS.tallas) };
+  return {
+    tallas: activos.has(CLAVES_MODULOS.tallas),
+    sucursales: activos.has(CLAVES_MODULOS.sucursales),
+    lotes: activos.has(CLAVES_MODULOS.lotes),
+  };
 }
 
 export function guardarModulos(modulos: Modulos) {

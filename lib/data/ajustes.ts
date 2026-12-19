@@ -10,6 +10,7 @@ export type Ajuste = {
   productos: number;
   /** Valor de la diferencia a precio de costo (centavos). Negativo = pérdida. */
   valor: number;
+  sucursal: string;
 };
 
 export type AjusteDetalle = {
@@ -28,13 +29,18 @@ export type AjusteDetalle = {
 const SELECT = `
   SELECT a.*, (SELECT u.nombre FROM usuarios u WHERE u.id = a.usuario_id) AS usuario,
     (SELECT COUNT(*) FROM ajuste_detalle d WHERE d.ajuste_id = a.id) AS productos,
-    (SELECT IFNULL(SUM(ROUND(d.diferencia * d.costo_unitario)),0) FROM ajuste_detalle d WHERE d.ajuste_id = a.id) AS valor
+    (SELECT IFNULL(SUM(ROUND(d.diferencia * d.costo_unitario)),0) FROM ajuste_detalle d WHERE d.ajuste_id = a.id) AS valor,
+    (SELECT s.nombre FROM sucursales s WHERE s.id = a.sucursal_id) AS sucursal
   FROM ajustes a
 `;
 
-export function listarAjustes(f: { desde?: string; hasta?: string; pagina?: number; porPagina?: number }) {
+export function listarAjustes(f: { desde?: string; hasta?: string; pagina?: number; porPagina?: number; sucursal: number | null }) {
   const w: string[] = [];
   const params: unknown[] = [];
+  if (f.sucursal != null) {
+    w.push("a.sucursal_id = ?");
+    params.push(f.sucursal);
+  }
   if (f.desde) {
     w.push("a.creado_en >= ?");
     params.push(`${f.desde} 00:00:00`);

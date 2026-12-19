@@ -8,6 +8,7 @@ import { Encabezado, Tarjeta, Vacio } from "@/components/ui";
 import type { TipoMovimiento } from "@/lib/db";
 import { listarMovimientos } from "@/lib/data/movimientos";
 import { obtenerProducto } from "@/lib/data/productos";
+import { etiquetaSucursal, haySucursales } from "@/lib/sucursales";
 
 export const metadata: Metadata = { title: "Movimientos" };
 
@@ -17,6 +18,7 @@ const TIPOS: { valor: TipoMovimiento; texto: string }[] = [
   { valor: "venta", texto: "Ventas" },
   { valor: "ajuste", texto: "Ajustes" },
   { valor: "devolucion", texto: "Devoluciones" },
+  { valor: "traspaso", texto: "Traspasos" },
 ];
 
 export default async function MovimientosPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -26,8 +28,10 @@ export default async function MovimientosPage({ searchParams }: { searchParams: 
   const pagina = Math.max(1, Number(sp.pagina) || 1);
   const tipo = TIPOS.some((t) => t.valor === sp.tipo) ? (sp.tipo as TipoMovimiento) : undefined;
   const productoId = Number(sp.producto) || undefined;
-  const producto = productoId ? obtenerProducto(productoId) : undefined;
+  const producto = productoId ? obtenerProducto(productoId, yo.sucursalId) : undefined;
+  const sucursal = etiquetaSucursal(yo.sucursalId);
   const { movimientos, total } = listarMovimientos({
+    sucursal: yo.sucursalId,
     q: sp.q,
     tipo,
     desde: sp.desde,
@@ -55,7 +59,9 @@ export default async function MovimientosPage({ searchParams }: { searchParams: 
               </Link>
             </>
           ) : (
-            "Cada cambio de stock queda registrado aquí: entradas, ventas, ajustes y devoluciones."
+            `${sucursal ? `${sucursal} · ` : ""}Cada cambio de stock queda registrado aquí: entradas, ventas, ajustes, devoluciones${
+              sucursal ? " y traspasos" : ""
+            }.`
           )
         }
         acciones={
@@ -100,7 +106,7 @@ export default async function MovimientosPage({ searchParams }: { searchParams: 
           <Vacio titulo={hayFiltros ? "No hay movimientos con esos filtros" : "Aún no hay movimientos"} />
         ) : (
           <>
-            <TablaMovimientos movimientos={movimientos} conProducto={!productoId} />
+            <TablaMovimientos movimientos={movimientos} conProducto={!productoId} conSucursal={haySucursales() && yo.sucursalId == null} />
             <Paginacion
               ruta="/movimientos"
               params={{ q: sp.q, tipo, desde: sp.desde, hasta: sp.hasta, producto: sp.producto }}

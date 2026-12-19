@@ -9,6 +9,7 @@ const TIPOS = {
   venta: { texto: "Venta", tono: "azul" },
   ajuste: { texto: "Ajuste", tono: "ambar" },
   devolucion: { texto: "Devolución", tono: "acento" },
+  traspaso: { texto: "Traspaso", tono: "gris" },
 } as const;
 
 export function EtiquetaTipo({ tipo }: { tipo: Movimiento["tipo"] }) {
@@ -17,6 +18,12 @@ export function EtiquetaTipo({ tipo }: { tipo: Movimiento["tipo"] }) {
 }
 
 function Referencia({ m }: { m: Movimiento }) {
+  if (m.traspaso_id)
+    return (
+      <Link href={`/traspasos/${m.traspaso_id}`} className="text-acento-700 hover:underline">
+        Traspaso #{m.traspaso_id}
+      </Link>
+    );
   if (m.devolucion_id)
     return (
       <Link href={`/ventas/${m.venta_id}`} className="text-acento-700 hover:underline">
@@ -44,7 +51,16 @@ function Referencia({ m }: { m: Movimiento }) {
   return null;
 }
 
-export function TablaMovimientos({ movimientos, conProducto = true }: { movimientos: Movimiento[]; conProducto?: boolean }) {
+export function TablaMovimientos({
+  movimientos,
+  conProducto = true,
+  conSucursal = false,
+}: {
+  movimientos: Movimiento[];
+  conProducto?: boolean;
+  /** Muestra la sucursal de cada movimiento (módulo de sucursales, viendo todas). */
+  conSucursal?: boolean;
+}) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -53,6 +69,7 @@ export function TablaMovimientos({ movimientos, conProducto = true }: { movimien
             <th className={thCls}>Fecha</th>
             {conProducto && <th className={thCls}>Producto</th>}
             <th className={thCls}>Tipo</th>
+            {conSucursal && <th className={thCls}>Sucursal</th>}
             <th className={`${thCls} text-right`}>Cantidad</th>
             <th className={`${thCls} text-right`}>Stock</th>
             <th className={thCls}>Referencia / nota</th>
@@ -73,6 +90,7 @@ export function TablaMovimientos({ movimientos, conProducto = true }: { movimien
               <td className={tdCls}>
                 <EtiquetaTipo tipo={m.tipo} />
               </td>
+              {conSucursal && <td className={`${tdCls} whitespace-nowrap text-gris-600`}>{m.sucursal}</td>}
               <td
                 className={`${tdCls} tabular whitespace-nowrap text-right font-medium ${
                   m.cantidad >= 0 ? "text-oliva-700" : "text-red-700"

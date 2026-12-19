@@ -4,14 +4,24 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { origenPeticion } from "./acceso";
-import { db, ErrorNegocio } from "./db";
+import { db, ErrorNegocio, haySucursales } from "./db";
 
 // Usuarios, contraseñas y sesiones.
 // Las contraseñas se guardan con scrypt (con sal). La cookie lleva un token al azar y en la base
 // solo se guarda su hash, así que copiar la base no permite entrar con las sesiones abiertas.
 
 export type Rol = "admin" | "vendedor";
-export type Usuario = { id: number; nombre: string; usuario: string; rol: Rol };
+export type Usuario = {
+  id: number;
+  nombre: string;
+  usuario: string;
+  rol: Rol;
+  /**
+   * Sucursal en la que trabaja ahora. Sin el módulo de sucursales siempre es 1 (Principal).
+   * Vendedor: la suya. Administrador: la que eligió en el menú, o null = «Todas» (solo para ver).
+   */
+  sucursalId: number | null;
+};
 
 export const ROLES: { valor: Rol; texto: string; descripcion: string }[] = [
   { valor: "admin", texto: "Administrador", descripcion: "Todo: productos, precios, entradas, ajustes, reportes, usuarios y configuración." },
@@ -56,9 +66,11 @@ export function hayUsuarios(): boolean {
 export async function iniciarSesion(usuarioId: number) {
   const token = crypto.randomBytes(32).toString("base64url");
   const expira = new Date(Date.now() + DIAS_SESION * 86_400_000);
+  // La sesión empieza en la sucursal del usuario (para un administrador sin sucursal: «Todas»).
   db.prepare(
-    "INSERT INTO sesiones (id, usuario_id, expira_en) VALUES (?, ?, datetime('now','localtime','+' || ? || ' days'))",
-  ).run(hashToken(token), usuarioId, DIAS_SESION);
+    `INSERT INTO sesiones (id, usuario_id, expira_en, sucursal_id)
+     VALUES (?, ?, datetime('now','localtime','+' || ? || ' days'), (SELECT sucursal_id FROM usuarios WHERE id = ?))`,
+  ).run(hashToken(token), usuarioId, DIAS_SESION, usuarioId);
   db.prepare("UPDATE usuarios SET ultimo_acceso = datetime('now','localtime') WHERE id = ?").run(usuarioId);
   // Limpieza de sesiones vencidas.
   db.prepare("DELETE FROM sesiones WHERE expira_en < datetime('now','localtime')").run();
@@ -83,15 +95,29 @@ export async function cerrarSesionActual() {
 export const usuarioActual = cache(async (): Promise<Usuario | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
-  const u = db
+  const f = db
     .prepare(
-      `SELECT u.id, u.nombre, u.usuario, u.rol
+      `SELECT u.id, u.nombre, u.usuario, u.rol,
+              (SELECT id FROM sucursales WHERE id = u.sucursal_id AND activo = 1) AS sucursal_usuario,
+              (SELECT id FROM sucursales WHERE id = s.sucursal_id AND activo = 1) AS sucursal_sesion
        FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id
        WHERE s.id = ? AND s.expira_en > datetime('now','localtime') AND u.activo = 1`,
     )
-    .get(hashToken(token)) as Usuario | undefined;
-  return u ?? null;
+    .get(hashToken(token)) as
+    | (Omit<Usuario, "sucursalId"> & { sucursal_usuario: number | null; sucursal_sesion: number | null })
+    | undefined;
+  if (!f) return null;
+  const { sucursal_usuario, sucursal_sesion, ...u } = f;
+  let sucursalId: number | null = 1;
+  if (haySucursales()) sucursalId = u.rol === "admin" ? sucursal_sesion : (sucursal_usuario ?? 1);
+  return { ...u, sucursalId };
 });
+
+/** El administrador cambia la sucursal en la que trabaja (null = ver todas). */
+export async function cambiarSucursalDeSesion(sucursalId: number | null) {
+  const token = (await cookies()).get(COOKIE)?.value;
+  if (token) db.prepare("UPDATE sesiones SET sucursal_id = ? WHERE id = ?").run(sucursalId, hashToken(token));
+}
 
 // ---------- Permisos ----------
 

@@ -6,6 +6,7 @@ import type { Producto } from "./data/productos";
 import { db, ErrorNegocio, redondear, registrarMovimiento } from "./db";
 import { agregarHoja, agregarHojaSimple, bs, type Columna, normalizarEncabezado, nuevoLibro, valorCelda } from "./excel";
 import { aCentavos } from "./format";
+import { stockSql } from "./sucursales";
 
 // Importar y exportar productos en Excel. Las mismas columnas sirven para ambas cosas:
 // se puede exportar, corregir en Excel y volver a importar.
@@ -72,10 +73,11 @@ const CAMPOS: Campo[] = [
 
 // ---------- Exportar ----------
 
-export function listarParaExportar(): Producto[] {
+/** Productos para exportar, con el stock de una sucursal (o el total con null). */
+export function listarParaExportar(sucursal: number | null): Producto[] {
   return db
     .prepare(
-      `SELECT p.*, m.nombre AS marca, c.nombre AS categoria, pr.nombre AS proveedor
+      `SELECT p.*, ${stockSql(sucursal)} AS stock, m.nombre AS marca, c.nombre AS categoria, pr.nombre AS proveedor
        FROM productos p
        LEFT JOIN marcas m ON m.id = p.marca_id
        LEFT JOIN categorias c ON c.id = p.categoria_id
@@ -273,7 +275,11 @@ function idCatalogo(tabla: "categorias" | "marcas" | "proveedores", nombre: stri
   return (db.prepare(`SELECT id FROM ${tabla} WHERE nombre = ? COLLATE NOCASE`).get(nombre) as { id: number } | undefined)?.id;
 }
 
-export function revisarImportacion(entrada: FilaArchivo[], opciones: { ajustarStock: boolean }): ResumenImportacion {
+/** `sucursalId`: sucursal cuyo stock se compara y ajusta (null = el total, solo para revisar). */
+export function revisarImportacion(
+  entrada: FilaArchivo[],
+  opciones: { ajustarStock: boolean; sucursalId: number | null },
+): ResumenImportacion {
   const codigosVistos = new Map<string, number>();
   const barrasVistas = new Map<string, number>();
   const nuevos = { categorias: new Set<string>(), marcas: new Set<string>(), proveedores: new Set<string>() };
@@ -321,7 +327,7 @@ export function revisarImportacion(entrada: FilaArchivo[], opciones: { ajustarSt
 
     // ¿Crear o actualizar?
     const existente = v.codigo
-      ? (db.prepare("SELECT id, nombre, stock FROM productos WHERE codigo = ? COLLATE NOCASE").get(v.codigo) as
+      ? (db.prepare(`SELECT p.id, p.nombre, ${stockSql(opciones.sucursalId)} AS stock FROM productos p WHERE p.codigo = ? COLLATE NOCASE`).get(v.codigo) as
           | { id: number; nombre: string; stock: number }
           | undefined)
       : undefined;
@@ -388,7 +394,7 @@ export function revisarImportacion(entrada: FilaArchivo[], opciones: { ajustarSt
 /** Aplica las filas válidas en una sola transacción: si algo falla, no se cambia nada. */
 export function aplicarImportacion(
   entrada: FilaArchivo[],
-  opciones: { ajustarStock: boolean; usuario: { id: number; nombre: string } },
+  opciones: { ajustarStock: boolean; usuario: { id: number; nombre: string }; sucursalId: number },
 ): { creados: number; actualizados: number; omitidos: number; ajusteId: number | null } {
   return db.transaction(() => {
     const revision = revisarImportacion(entrada, opciones);
@@ -440,6 +446,7 @@ export function aplicarImportacion(
         if (v.stock && v.stock > 0) {
           registrarMovimiento({
             productoId: id,
+            sucursalId: opciones.sucursalId,
             tipo: "entrada",
             cantidad: v.stock,
             nota: "Stock inicial (importado de Excel)",
@@ -451,7 +458,13 @@ export function aplicarImportacion(
     }
 
     const ajusteId = renglonesAjuste.length
-      ? crearAjuste({ motivo: "Conteo físico", nota: "Importado desde Excel", renglones: renglonesAjuste, usuario: opciones.usuario })
+      ? crearAjuste({
+          motivo: "Conteo físico",
+          nota: "Importado desde Excel",
+          renglones: renglonesAjuste,
+          usuario: opciones.usuario,
+          sucursalId: opciones.sucursalId,
+        })
       : null;
     return { creados, actualizados, omitidos: revision.conError, ajusteId };
   })();

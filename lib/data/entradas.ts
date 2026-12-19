@@ -12,6 +12,7 @@ export type Entrada = {
   creado_en: string;
   renglones: number;
   piezas: number;
+  sucursal: string;
 };
 
 export type EntradaDetalle = {
@@ -29,13 +30,18 @@ export type EntradaDetalle = {
 const SELECT = `
   SELECT e.*, pr.nombre AS proveedor, (SELECT u.nombre FROM usuarios u WHERE u.id = e.usuario_id) AS usuario,
          (SELECT COUNT(*) FROM entrada_detalle d WHERE d.entrada_id = e.id) AS renglones,
-         (SELECT IFNULL(SUM(cantidad),0) FROM entrada_detalle d WHERE d.entrada_id = e.id) AS piezas
+         (SELECT IFNULL(SUM(cantidad),0) FROM entrada_detalle d WHERE d.entrada_id = e.id) AS piezas,
+         (SELECT s.nombre FROM sucursales s WHERE s.id = e.sucursal_id) AS sucursal
   FROM entradas e LEFT JOIN proveedores pr ON pr.id = e.proveedor_id
 `;
 
-export function listarEntradas(f: { desde?: string; hasta?: string; pagina?: number; porPagina?: number }) {
+export function listarEntradas(f: { desde?: string; hasta?: string; pagina?: number; porPagina?: number; sucursal: number | null }) {
   const where: string[] = [];
   const params: unknown[] = [];
+  if (f.sucursal != null) {
+    where.push("e.sucursal_id = ?");
+    params.push(f.sucursal);
+  }
   if (f.desde) {
     where.push("e.creado_en >= ?");
     params.push(`${f.desde} 00:00:00`);

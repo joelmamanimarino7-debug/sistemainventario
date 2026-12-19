@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { usuarioDeAccion } from "@/lib/auth";
 import { mensajeError } from "@/lib/forms";
+import { sucursalParaOperar } from "@/lib/sucursales";
 import {
   aplicarImportacion,
   type FilaArchivo,
@@ -17,11 +18,11 @@ export type RespuestaRevision = { ok: true; filas: FilaArchivo[]; resumen: Resum
 /** Paso 1: lee el Excel y muestra qué pasaría, sin cambiar nada. */
 export async function revisarArchivo(fd: FormData, ajustarStock: boolean): Promise<RespuestaRevision> {
   try {
-    await usuarioDeAccion("admin");
+    const yo = await usuarioDeAccion("admin");
     const archivo = fd.get("archivo");
     if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, error: "Elige un archivo de Excel." };
     const filas = await leerArchivoProductos(archivo);
-    return { ok: true, filas, resumen: revisarImportacion(filas, { ajustarStock }) };
+    return { ok: true, filas, resumen: revisarImportacion(filas, { ajustarStock, sucursalId: yo.sucursalId }) };
   } catch (e) {
     return { ok: false, error: mensajeError(e) };
   }
@@ -30,9 +31,9 @@ export async function revisarArchivo(fd: FormData, ajustarStock: boolean): Promi
 /** Vuelve a revisar las mismas filas (por ejemplo, al marcar o desmarcar «Ajustar el stock»). */
 export async function revisarDeNuevo(filas: unknown, ajustarStock: boolean): Promise<RespuestaRevision> {
   try {
-    await usuarioDeAccion("admin");
+    const yo = await usuarioDeAccion("admin");
     const limpias = limpiarFilas(filas);
-    return { ok: true, filas: limpias, resumen: revisarImportacion(limpias, { ajustarStock }) };
+    return { ok: true, filas: limpias, resumen: revisarImportacion(limpias, { ajustarStock, sucursalId: yo.sucursalId }) };
   } catch (e) {
     return { ok: false, error: mensajeError(e) };
   }
@@ -47,7 +48,9 @@ export async function importarProductos(
 > {
   try {
     const yo = await usuarioDeAccion("admin");
-    const r = aplicarImportacion(limpiarFilas(filas), { ajustarStock, usuario: yo });
+    // El stock del archivo es el de la sucursal en la que se está trabajando.
+    const sucursalId = sucursalParaOperar(yo, "importar productos");
+    const r = aplicarImportacion(limpiarFilas(filas), { ajustarStock, usuario: yo, sucursalId });
     revalidatePath("/", "layout");
     return { ok: true, ...r };
   } catch (e) {

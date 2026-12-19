@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS productos (
   stock           REAL    NOT NULL DEFAULT 0 CHECK (stock >= 0),
   stock_minimo    REAL    NOT NULL DEFAULT 0,
   ubicacion       TEXT,
+  controla_vencimiento INTEGER NOT NULL DEFAULT 0,         -- 1 = se lleva por lotes con fecha de vencimiento
   imagen          TEXT,                                    -- reservado para la fase 3
   activo          INTEGER NOT NULL DEFAULT 1,
   creado_en       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -128,7 +129,7 @@ CREATE INDEX IF NOT EXISTS idx_entrada_detalle_entrada ON entrada_detalle(entrad
 CREATE TABLE IF NOT EXISTS movimientos (
   id               INTEGER PRIMARY KEY AUTOINCREMENT,
   producto_id      INTEGER NOT NULL REFERENCES productos(id),
-  tipo             TEXT    NOT NULL CHECK (tipo IN ('entrada', 'venta', 'ajuste', 'devolucion')),
+  tipo             TEXT    NOT NULL CHECK (tipo IN ('entrada', 'venta', 'ajuste', 'devolucion', 'traspaso')),
   cantidad         REAL    NOT NULL,   -- positivo suma al stock, negativo resta
   stock_anterior   REAL    NOT NULL,
   stock_resultante REAL    NOT NULL,
@@ -138,8 +139,12 @@ CREATE TABLE IF NOT EXISTS movimientos (
   devolucion_id    INTEGER REFERENCES devoluciones(id),  -- fase 2
   nota             TEXT,
   usuario          TEXT,               -- se llenará cuando existan usuarios (fase 3)
-  creado_en        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+  creado_en        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+  sucursal_id      INTEGER NOT NULL DEFAULT 1 REFERENCES sucursales(id), -- dónde cambió el stock
+  traspaso_id      INTEGER REFERENCES traspasos(id)
 );
+-- stock_anterior y stock_resultante son los de esa sucursal. En bases antiguas, lib/db.ts rehace esta
+-- tabla con esta misma definición (la lee de aquí) para agregar el tipo 'traspaso'.
 
 CREATE INDEX IF NOT EXISTS idx_movimientos_producto ON movimientos(producto_id);
 CREATE INDEX IF NOT EXISTS idx_movimientos_fecha    ON movimientos(creado_en);
@@ -241,7 +246,8 @@ CREATE TABLE IF NOT EXISTS cajas (
   nota_cierre        TEXT
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_una_caja_abierta ON cajas(estado) WHERE estado = 'abierta';
+-- Una sola caja abierta por sucursal: el índice idx_caja_abierta_sucursal se crea en lib/db.ts
+-- (la columna sucursal_id se agrega ahí en bases antiguas).
 
 -- Entradas y salidas de efectivo que no son ventas (pago a un proveedor, retiro del dueño, cambio extra...).
 CREATE TABLE IF NOT EXISTS caja_movimientos (
@@ -331,3 +337,83 @@ CREATE TABLE IF NOT EXISTS cotizacion_detalle (
 );
 
 CREATE INDEX IF NOT EXISTS idx_cotizacion_detalle ON cotizacion_detalle(cotizacion_id);
+
+-- ---------- Sucursales ----------
+
+-- Locales del negocio. Siempre existe la 1 («Principal»): sin el módulo de sucursales todo va ahí.
+CREATE TABLE IF NOT EXISTS sucursales (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  nombre     TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+  direccion  TEXT,
+  telefono   TEXT,
+  activo     INTEGER NOT NULL DEFAULT 1,
+  creado_en  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+INSERT OR IGNORE INTO sucursales (id, nombre) VALUES (1, 'Principal');
+
+-- Stock de cada producto en cada sucursal. productos.stock es la suma de todas (lo mantiene
+-- registrarMovimiento en lib/db.ts, el único lugar que cambia el stock).
+CREATE TABLE IF NOT EXISTS existencias (
+  producto_id  INTEGER NOT NULL REFERENCES productos(id),
+  sucursal_id  INTEGER NOT NULL REFERENCES sucursales(id),
+  stock        REAL    NOT NULL DEFAULT 0 CHECK (stock >= 0),
+  PRIMARY KEY (producto_id, sucursal_id)
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS idx_existencias_sucursal ON existencias(sucursal_id);
+
+-- Traspaso de mercadería entre sucursales: sale del origen al enviarlo y entra al destino cuando
+-- este confirma lo que llegó. Lo que no llega queda como faltante del traspaso.
+CREATE TABLE IF NOT EXISTS traspasos (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  origen_id       INTEGER NOT NULL REFERENCES sucursales(id),
+  destino_id      INTEGER NOT NULL REFERENCES sucursales(id),
+  estado          TEXT    NOT NULL DEFAULT 'en_camino' CHECK (estado IN ('en_camino', 'recibido', 'anulado')),
+  nota            TEXT,
+  enviado_por     INTEGER REFERENCES usuarios(id),
+  creado_en       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+  recibido_por    INTEGER REFERENCES usuarios(id),
+  recibido_en     TEXT,
+  nota_recepcion  TEXT,
+  CHECK (origen_id <> destino_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_traspasos_estado ON traspasos(estado);
+
+CREATE TABLE IF NOT EXISTS traspaso_detalle (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  traspaso_id  INTEGER NOT NULL REFERENCES traspasos(id),
+  producto_id  INTEGER NOT NULL REFERENCES productos(id),
+  enviado      REAL    NOT NULL CHECK (enviado > 0),
+  recibido     REAL    CHECK (recibido >= 0)   -- se llena al recibir
+);
+
+CREATE INDEX IF NOT EXISTS idx_traspaso_detalle ON traspaso_detalle(traspaso_id);
+
+-- ---------- Lotes y vencimientos (farmacia) ----------
+
+-- Lotes de los productos que controlan vencimiento, en cada sucursal. La suma de los lotes de un
+-- producto en una sucursal es su stock ahí (tabla existencias); lo mantiene registrarMovimiento.
+-- Un lote sin código ni fecha («sin fecha») guarda lo que entró sin datos de lote.
+CREATE TABLE IF NOT EXISTS lotes (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  producto_id  INTEGER NOT NULL REFERENCES productos(id),
+  sucursal_id  INTEGER NOT NULL REFERENCES sucursales(id),
+  codigo       TEXT,                                 -- número de lote del fabricante
+  vence_en     TEXT,                                 -- YYYY-MM-DD: último día en que se puede vender
+  stock        REAL    NOT NULL DEFAULT 0 CHECK (stock >= 0),
+  creado_en    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_lotes_producto ON lotes(producto_id, sucursal_id);
+CREATE INDEX IF NOT EXISTS idx_lotes_vence ON lotes(vence_en);
+
+-- De qué lotes salió (o a cuáles entró) cada movimiento de stock: permite devolver al mismo lote.
+CREATE TABLE IF NOT EXISTS movimiento_lotes (
+  movimiento_id  INTEGER NOT NULL REFERENCES movimientos(id),
+  lote_id        INTEGER NOT NULL REFERENCES lotes(id),
+  cantidad       REAL    NOT NULL,                   -- positivo entró al lote, negativo salió
+  PRIMARY KEY (movimiento_id, lote_id)
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS idx_movimiento_lotes_lote ON movimiento_lotes(lote_id);

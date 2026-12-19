@@ -8,6 +8,7 @@ import { obtenerCliente, situacionCredito } from "@/lib/creditos";
 import { dinero } from "@/lib/format";
 import { db, ErrorNegocio, redondear, registrarMovimiento } from "@/lib/db";
 import { mensajeError } from "@/lib/forms";
+import { sucursalParaOperar } from "@/lib/sucursales";
 import type { ResultadoOperacion } from "./entradas";
 
 export type RenglonVenta = { productoId: number; cantidad: number; precioUnitario: number /* centavos */ };
@@ -32,8 +33,9 @@ export async function registrarVenta(datos: {
     }
     const descuento = Math.max(0, Math.round(datos.descuento || 0));
 
+    const sucursalId = sucursalParaOperar(yo, "vender");
     const id = db.transaction(() => {
-      const cajaId = idCajaAbierta("vender");
+      const cajaId = idCajaAbierta(sucursalId, "vender");
       const aCredito = datos.metodoPago === "credito";
 
       const cliente = datos.clienteId ? obtenerCliente(datos.clienteId) : undefined;
@@ -91,9 +93,9 @@ export async function registrarVenta(datos: {
       const v = db
         .prepare(
           `INSERT INTO ventas (cliente, metodo_pago, subtotal, descuento, total, pago_con, nota, usuario_id, caja_id,
-                               cliente_id, vence_en, cotizacion_id)
+                               cliente_id, vence_en, cotizacion_id, sucursal_id)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                   CASE WHEN ? THEN date('now','localtime','+' || ? || ' days') END, ?)`,
+                   CASE WHEN ? THEN date('now','localtime','+' || ? || ' days') END, ?, ?)`,
         )
         .run(
           cliente?.nombre ?? (datos.cliente?.trim() || null),
@@ -109,6 +111,7 @@ export async function registrarVenta(datos: {
           aCredito ? 1 : 0,
           cliente?.dias_credito ?? 0,
           datos.cotizacionId ?? null,
+          sucursalId,
         );
       const ventaId = Number(v.lastInsertRowid);
       if (datos.cotizacionId)
@@ -121,7 +124,7 @@ export async function registrarVenta(datos: {
       for (const l of lineas) {
         ins.run(ventaId, l.productoId, l.cantidad, l.precioUnitario, l.costo, l.subtotal);
         // Lanza error (y deshace toda la venta) si no hay stock suficiente.
-        registrarMovimiento({ productoId: l.productoId, tipo: "venta", cantidad: -l.cantidad, ventaId, usuario: yo.nombre });
+        registrarMovimiento({ productoId: l.productoId, sucursalId, tipo: "venta", cantidad: -l.cantidad, ventaId, usuario: yo.nombre });
       }
       return ventaId;
     })();

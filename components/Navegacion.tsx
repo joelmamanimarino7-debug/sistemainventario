@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cerrarSesionAccion } from "@/app/actions/sesion";
+import { elegirSucursal } from "@/app/actions/sucursales";
 
-type Enlace = { href: string; texto: string; icono: string; soloAdmin?: boolean };
+type Enlace = { href: string; texto: string; icono: string; soloAdmin?: boolean; conSucursales?: boolean; conLotes?: boolean };
 
 const secciones: { titulo: string; enlaces: Enlace[] }[] = [
   {
@@ -24,6 +25,8 @@ const secciones: { titulo: string; enlaces: Enlace[] }[] = [
     enlaces: [
       { href: "/productos", texto: "Productos", icono: "▦" },
       { href: "/ajustes", texto: "Ajustes", icono: "±", soloAdmin: true },
+      { href: "/traspasos", texto: "Traspasos", icono: "⇆", conSucursales: true },
+      { href: "/vencimientos", texto: "Vencimientos", icono: "⏳", conLotes: true },
       { href: "/movimientos", texto: "Movimientos", icono: "⇅" },
       { href: "/etiquetas", texto: "Etiquetas", icono: "▥" },
       { href: "/productos/importar", texto: "Importar / exportar", icono: "⇄", soloAdmin: true },
@@ -45,6 +48,7 @@ const secciones: { titulo: string; enlaces: Enlace[] }[] = [
     titulo: "Administración",
     enlaces: [
       { href: "/usuarios", texto: "Usuarios", icono: "◉", soloAdmin: true },
+      { href: "/sucursales", texto: "Sucursales", icono: "⌂", soloAdmin: true, conSucursales: true },
       { href: "/respaldos", texto: "Respaldos", icono: "⛁", soloAdmin: true },
       { href: "/configuracion", texto: "Configuración", icono: "⚙", soloAdmin: true },
     ],
@@ -64,16 +68,27 @@ export function Navegacion({
   nombre,
   usuario,
   ocultar = [],
+  sucursales,
+  conLotes = false,
 }: {
   nombre: string;
-  usuario: { nombre: string; rol: "admin" | "vendedor" };
+  usuario: { nombre: string; rol: "admin" | "vendedor"; sucursalId: number | null };
   /** Enlaces que no se muestran (por ejemplo, Respaldos en la versión de prueba). */
   ocultar?: string[];
+  /** Sucursales activas; null si el módulo de sucursales está apagado. */
+  sucursales: { id: number; nombre: string }[] | null;
+  /** Módulo de lotes y vencimientos activo. */
+  conLotes?: boolean;
 }) {
   const pathname = usePathname();
   const admin = usuario.rol === "admin";
   const visibles = secciones
-    .map((s) => ({ ...s, enlaces: s.enlaces.filter((e) => (admin || !e.soloAdmin) && !ocultar.includes(e.href)) }))
+    .map((s) => ({
+      ...s,
+      enlaces: s.enlaces.filter(
+        (e) => (admin || !e.soloAdmin) && !ocultar.includes(e.href) && (sucursales || !e.conSucursales) && (conLotes || !e.conLotes),
+      ),
+    }))
     .filter((s) => s.enlaces.length > 0);
   const todos = visibles.flatMap((s) => s.enlaces);
 
@@ -85,6 +100,11 @@ export function Navegacion({
           <Marca letra={nombre.charAt(0)} />
           <span className="truncate font-display text-[17px] font-semibold text-gris-50">{nombre}</span>
         </div>
+        {sucursales && (
+          <div className="border-b border-white/5 px-3 py-3">
+            <SelectorSucursal sucursales={sucursales} actual={usuario.sucursalId} admin={admin} pathname={pathname} />
+          </div>
+        )}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           {visibles.map((s) => (
             <div key={s.titulo} className="mb-5">
@@ -143,6 +163,11 @@ export function Navegacion({
             </button>
           </form>
         </div>
+        {sucursales && (
+          <div className="px-3 pb-2">
+            <SelectorSucursal sucursales={sucursales} actual={usuario.sucursalId} admin={admin} pathname={pathname} />
+          </div>
+        )}
         <nav className="flex gap-1 overflow-x-auto px-3 pb-2.5">
           {todos.map((e) => {
             const on = activo(pathname, e.href);
@@ -162,6 +187,55 @@ export function Navegacion({
         </nav>
       </header>
     </>
+  );
+}
+
+/**
+ * Sucursal en la que se trabaja. El administrador la cambia (o elige «Todas» para ver el total);
+ * el vendedor solo ve la suya.
+ */
+function SelectorSucursal({
+  sucursales,
+  actual,
+  admin,
+  pathname,
+}: {
+  sucursales: { id: number; nombre: string }[];
+  actual: number | null;
+  admin: boolean;
+  pathname: string;
+}) {
+  if (!admin) {
+    const s = sucursales.find((x) => x.id === actual);
+    return (
+      <p className="flex items-center gap-2 rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-sm text-gris-100">
+        <span aria-hidden className="text-acento-400">⌂</span>
+        <span className="truncate">{s?.nombre ?? "Sucursal"}</span>
+      </p>
+    );
+  }
+  return (
+    <form action={elegirSucursal}>
+      <input type="hidden" name="volver" value={pathname} />
+      <label className="sr-only" htmlFor="sucursal-menu">
+        Sucursal
+      </label>
+      <select
+        id="sucursal-menu"
+        name="sucursal"
+        defaultValue={actual ?? ""}
+        key={actual ?? "todas"}
+        onChange={(e) => e.currentTarget.form?.requestSubmit()}
+        className="w-full rounded-lg border border-white/10 bg-white/[0.06] px-2.5 py-1.5 text-sm text-gris-50 focus:border-acento-400 focus:outline-none [&>option]:text-gris-900"
+      >
+        <option value="">⌂ Todas las sucursales</option>
+        {sucursales.map((s) => (
+          <option key={s.id} value={s.id}>
+            ⌂ {s.nombre}
+          </option>
+        ))}
+      </select>
+    </form>
   );
 }
 

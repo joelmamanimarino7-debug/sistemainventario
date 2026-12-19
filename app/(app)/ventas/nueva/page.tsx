@@ -11,18 +11,23 @@ import { clienteParaOperacion } from "@/lib/creditos";
 import { obtenerParaOperacion } from "@/lib/data/productos";
 import { centavosAInput } from "@/lib/format";
 import { fecha } from "@/lib/format";
+import { ElegirSucursal } from "@/components/Sucursales";
+import { etiquetaSucursal, listarSucursales } from "@/lib/sucursales";
 
 export const metadata: Metadata = { title: "Nueva venta" };
 
 /** Arma la venta inicial desde una cotización pendiente (?cotizacion=) o con un cliente elegido (?cliente=). */
-function ventaInicial(sp: { cotizacion?: string; cliente?: string }): { inicial?: VentaInicial; aviso?: string; clave: string } {
+function ventaInicial(
+  sp: { cotizacion?: string; cliente?: string },
+  sucursalId: number,
+): { inicial?: VentaInicial; aviso?: string; clave: string } {
   if (sp.cotizacion) {
     const datos = obtenerCotizacion(Number(sp.cotizacion));
     if (!datos) return { aviso: "Esa cotización no existe.", clave: "sin" };
     const { cotizacion: k, detalle } = datos;
     if (k.estado !== "pendiente") return { aviso: `La cotización #${k.id} ya está ${k.estado}.`, clave: "sin" };
     const renglones = detalle.flatMap((d) => {
-      const producto = obtenerParaOperacion(d.producto_id);
+      const producto = obtenerParaOperacion(d.producto_id, sucursalId);
       return producto ? [{ producto, cantidad: String(d.cantidad), precio: centavosAInput(d.precio_unitario) }] : [];
     });
     const info = k.cliente_id ? clienteParaOperacion(k.cliente_id) : null;
@@ -48,13 +53,22 @@ function ventaInicial(sp: { cotizacion?: string; cliente?: string }): { inicial?
 
 export default async function NuevaVentaPage({ searchParams }: { searchParams: Promise<{ cotizacion?: string; cliente?: string }> }) {
   const yo = await exigirUsuario();
-  const caja = cajaAbierta();
-  const { inicial, aviso, clave } = ventaInicial(await searchParams);
+  if (yo.sucursalId == null) {
+    return (
+      <>
+        <Encabezado titulo="Nueva venta" />
+        <ElegirSucursal sucursales={listarSucursales()} accion="vender" volver="/ventas/nueva" />
+      </>
+    );
+  }
+  const caja = cajaAbierta(yo.sucursalId);
+  const { inicial, aviso, clave } = ventaInicial(await searchParams, yo.sucursalId);
+  const sucursal = etiquetaSucursal(yo.sucursalId);
 
   if (!caja) {
     return (
       <>
-        <Encabezado titulo="Nueva venta" />
+        <Encabezado titulo="Nueva venta" descripcion={sucursal ?? undefined} />
         <Tarjeta titulo="La caja está cerrada" className="max-w-md">
           <div className="p-4">
             <p className="mb-4 text-sm text-gris-600">
@@ -74,7 +88,7 @@ export default async function NuevaVentaPage({ searchParams }: { searchParams: P
         titulo="Nueva venta"
         descripcion={
           <>
-            Caja abierta desde el {fecha(caja.abierta_en)} ·{" "}
+            {sucursal && <>{sucursal} · </>}Caja abierta desde el {fecha(caja.abierta_en)} ·{" "}
             <Link href="/caja" className="text-acento-700 hover:underline">
               ver caja
             </Link>

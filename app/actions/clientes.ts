@@ -8,6 +8,7 @@ import { METODOS_COBRO } from "@/lib/config";
 import { obtenerCliente, situacionCredito } from "@/lib/creditos";
 import { db, ErrorNegocio } from "@/lib/db";
 import { dinero } from "@/lib/format";
+import { sucursalParaOperar } from "@/lib/sucursales";
 import { centavos, type EstadoForm, entero, mensajeError, texto } from "@/lib/forms";
 
 export async function guardarCliente(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
@@ -83,10 +84,12 @@ export async function registrarCobro(_prev: EstadoForm, fd: FormData): Promise<E
       return { error: "Revisa los campos marcados.", campos: { monto: "Escribe el monto que paga el cliente." } };
     if (!METODOS_COBRO.some((m) => m.valor === metodo)) throw new ErrorNegocio("Elige cómo pagó el cliente.");
 
+    // El cobro entra a la caja de la sucursal donde se recibe el pago.
+    const sucursalId = sucursalParaOperar(yo, "registrar cobros");
     db.transaction(() => {
       const cliente = obtenerCliente(clienteId);
       if (!cliente) throw new ErrorNegocio("El cliente no existe.");
-      const cajaId = idCajaAbierta("registrar cobros");
+      const cajaId = idCajaAbierta(sucursalId, "registrar cobros");
       const { saldo } = situacionCredito(cliente);
       if (saldo <= 0) throw new ErrorNegocio("Este cliente no tiene deuda pendiente.");
       if (monto > saldo) throw new ErrorNegocio(`El cliente debe ${dinero(saldo)}; no se puede cobrar más que eso.`);

@@ -2,7 +2,7 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { ProductoBusqueda } from "@/lib/data/productos";
-import { cantidad, dinero, nombreUnidad } from "@/lib/format";
+import { cantidad, dinero, fecha, nombreUnidad } from "@/lib/format";
 import { EscanerCamara } from "./EscanerCamara";
 import { inputCls } from "./estilos";
 import { Miniatura } from "./Foto";
@@ -188,6 +188,12 @@ export const BuscadorProductos = forwardRef<
                     <span className="font-mono">{p.codigo}</span>
                     {[p.marca, p.modelo].filter(Boolean).length > 0 && ` · ${[p.marca, p.modelo].filter(Boolean).join(" · ")}`}
                   </p>
+                  {/* Con sucursales: dónde más hay (útil si aquí se agotó). */}
+                  {p.otras && <p className="truncate text-xs text-acento-700">También en {p.otras}</p>}
+                  {/* Medicamentos: el lote que se vende primero (el que vence antes). */}
+                  {p.controla_vencimiento === 1 && p.proximo_vence && (
+                    <p className="truncate text-xs text-gris-500">Vence {fecha(p.proximo_vence)}</p>
+                  )}
                 </div>
                 <div className="tabular shrink-0 text-right">
                   <p className="font-medium">{dinero(precio === "venta" ? p.precio_venta : p.precio_costo)}</p>

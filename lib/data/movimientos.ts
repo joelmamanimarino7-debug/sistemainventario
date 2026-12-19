@@ -12,6 +12,9 @@ export type Movimiento = {
   entrada_id: number | null;
   ajuste_id: number | null;
   devolucion_id: number | null;
+  traspaso_id: number | null;
+  sucursal_id: number;
+  sucursal: string;
   usuario: string | null;
   nota: string | null;
   creado_en: string;
@@ -23,6 +26,8 @@ export type Movimiento = {
 export type FiltrosMovimientos = {
   productoId?: number;
   tipo?: TipoMovimiento;
+  /** Solo los de una sucursal (null o sin poner = todas). */
+  sucursal?: number | null;
   q?: string;
   desde?: string; // YYYY-MM-DD
   hasta?: string; // YYYY-MM-DD
@@ -41,6 +46,10 @@ export function listarMovimientos(f: FiltrosMovimientos): { movimientos: Movimie
   if (f.tipo) {
     where.push("mv.tipo = ?");
     params.push(f.tipo);
+  }
+  if (f.sucursal != null) {
+    where.push("mv.sucursal_id = ?");
+    params.push(f.sucursal);
   }
   if (f.q?.trim()) {
     where.push("(p.nombre LIKE ? OR p.codigo LIKE ?)");
@@ -63,7 +72,8 @@ export function listarMovimientos(f: FiltrosMovimientos): { movimientos: Movimie
   const pagina = Math.max(1, f.pagina ?? 1);
   const movimientos = db
     .prepare(
-      `SELECT mv.*, p.nombre AS producto, p.codigo, p.unidad
+      `SELECT mv.*, p.nombre AS producto, p.codigo, p.unidad,
+              (SELECT nombre FROM sucursales WHERE id = mv.sucursal_id) AS sucursal
        ${desdeTabla} ${whereSql}
        ORDER BY mv.id DESC LIMIT ? OFFSET ?`,
     )

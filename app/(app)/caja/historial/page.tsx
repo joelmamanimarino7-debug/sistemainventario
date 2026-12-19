@@ -7,13 +7,15 @@ import { Encabezado, Etiqueta, Tarjeta, Vacio } from "@/components/ui";
 import { exigirAdmin } from "@/lib/auth";
 import { listarCajas, resumenDeCaja } from "@/lib/caja";
 import { dinero, fecha } from "@/lib/format";
+import { haySucursales } from "@/lib/sucursales";
 
 export const metadata: Metadata = { title: "Historial de caja" };
 
 export default async function HistorialCajaPage({ searchParams }: { searchParams: Promise<{ pagina?: string }> }) {
-  await exigirAdmin();
+  const yo = await exigirAdmin();
   const pagina = Math.max(1, Number((await searchParams).pagina) || 1);
-  const { cajas, total } = listarCajas(pagina);
+  const { cajas, total } = listarCajas(yo.sucursalId, pagina);
+  const conSucursal = haySucursales() && yo.sucursalId == null;
   const faltantes = cajas.filter((c) => (c.diferencia ?? 0) < 0).reduce((s, c) => s + (c.diferencia ?? 0), 0);
 
   return (
@@ -33,6 +35,7 @@ export default async function HistorialCajaPage({ searchParams }: { searchParams
                 <thead>
                   <tr>
                     <th className={thCls}>#</th>
+                    {conSucursal && <th className={thCls}>Sucursal</th>}
                     <th className={thCls}>Apertura</th>
                     <th className={thCls}>Cierre</th>
                     <th className={`${thCls} text-right`}>Ventas netas</th>
@@ -47,10 +50,11 @@ export default async function HistorialCajaPage({ searchParams }: { searchParams
                     return (
                       <tr key={c.id} className="hover:bg-gris-50">
                         <td className={tdCls}>
-                          <Link href={c.estado === "abierta" ? "/caja" : `/caja/${c.id}`} className="font-medium text-acento-700 hover:underline">
+                          <Link href={`/caja/${c.id}`} className="font-medium text-acento-700 hover:underline">
                             #{c.id}
                           </Link>
                         </td>
+                        {conSucursal && <td className={`${tdCls} whitespace-nowrap`}>{c.sucursal}</td>}
                         <td className={`${tdCls} whitespace-nowrap`}>
                           {fecha(c.abierta_en)}
                           <div className="text-xs text-gris-500">{c.abierta_por_nombre}</div>

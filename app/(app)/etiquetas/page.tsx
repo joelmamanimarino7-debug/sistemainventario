@@ -17,21 +17,21 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Pr
   if (sp.entrada && yo.rol === "admin") {
     const e = obtenerEntrada(Number(sp.entrada));
     if (e) {
-      const prods = new Map(productosParaEtiquetas(e.detalle.map((d) => d.producto_id)).map((p) => [p.id, p]));
+      const prods = new Map(productosParaEtiquetas(yo.sucursalId, e.detalle.map((d) => d.producto_id)).map((p) => [p.id, p]));
       inicial = e.detalle
         .filter((d) => prods.has(d.producto_id))
         .map((d) => ({ producto: prods.get(d.producto_id)!, copias: Math.max(1, Math.ceil(d.cantidad)) }));
     }
   } else if (sp.prenda) {
     // Todas las tallas y colores de una prenda: una etiqueta por cada unidad en stock.
-    const variantes = variantesDeGrupo(Number(sp.prenda)).filter((v) => v.activo);
+    const variantes = variantesDeGrupo(Number(sp.prenda), yo.sucursalId).filter((v) => v.activo);
     const stock = new Map(variantes.map((v) => [v.id, v.stock]));
-    inicial = productosParaEtiquetas(variantes.map((v) => v.id)).map((p) => ({
+    inicial = productosParaEtiquetas(yo.sucursalId, variantes.map((v) => v.id)).map((p) => ({
       producto: p,
       copias: Math.max(1, Math.ceil(stock.get(p.id) ?? 1)),
     }));
   } else if (sp.producto) {
-    inicial = productosParaEtiquetas([Number(sp.producto)]).map((p) => ({ producto: p, copias: 1 }));
+    inicial = productosParaEtiquetas(yo.sucursalId, [Number(sp.producto)]).map((p) => ({ producto: p, copias: 1 }));
   }
 
   return (

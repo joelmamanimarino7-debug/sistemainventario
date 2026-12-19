@@ -5,6 +5,7 @@ import { btnPrimario, btnSecundario, inputCls, tdCls, thCls } from "@/components
 import { Paginacion } from "@/components/Paginacion";
 import { Encabezado, Tarjeta, Vacio } from "@/components/ui";
 import { listarEntradas } from "@/lib/data/entradas";
+import { haySucursales } from "@/lib/sucursales";
 import { cantidad, dinero, fecha } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Entradas" };
@@ -12,10 +13,11 @@ export const metadata: Metadata = { title: "Entradas" };
 type SP = { desde?: string; hasta?: string; pagina?: string };
 
 export default async function EntradasPage({ searchParams }: { searchParams: Promise<SP> }) {
-  await exigirAdmin();
+  const yo = await exigirAdmin();
+  const conSucursal = haySucursales() && yo.sucursalId == null;
   const sp = await searchParams;
   const pagina = Math.max(1, Number(sp.pagina) || 1);
-  const { entradas, total } = listarEntradas({ desde: sp.desde, hasta: sp.hasta, pagina });
+  const { entradas, total } = listarEntradas({ desde: sp.desde, hasta: sp.hasta, pagina, sucursal: yo.sucursalId });
 
   return (
     <>
@@ -62,6 +64,7 @@ export default async function EntradasPage({ searchParams }: { searchParams: Pro
                   <tr>
                     <th className={thCls}>Folio</th>
                     <th className={thCls}>Fecha</th>
+                    {conSucursal && <th className={thCls}>Sucursal</th>}
                     <th className={thCls}>Proveedor</th>
                     <th className={thCls}>Factura</th>
                     <th className={`${thCls} text-right`}>Productos</th>
@@ -78,6 +81,7 @@ export default async function EntradasPage({ searchParams }: { searchParams: Pro
                         </Link>
                       </td>
                       <td className={`${tdCls} whitespace-nowrap`}>{fecha(e.creado_en)}</td>
+                      {conSucursal && <td className={`${tdCls} whitespace-nowrap`}>{e.sucursal}</td>}
                       <td className={tdCls}>{e.proveedor ?? <span className="text-gris-400">—</span>}</td>
                       <td className={tdCls}>{e.referencia ?? <span className="text-gris-400">—</span>}</td>
                       <td className={`${tdCls} tabular text-right`}>{e.renglones}</td>

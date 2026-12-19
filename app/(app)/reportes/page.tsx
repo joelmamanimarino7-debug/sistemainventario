@@ -13,8 +13,10 @@ import {
   ventasPorCategoria,
   ventasPorMetodo,
   ventasPorProducto,
+  ventasPorSucursal,
   ventasPorVendedor,
 } from "@/lib/data/reportes";
+import { etiquetaSucursal, haySucursales } from "@/lib/sucursales";
 import { cantidad, dinero, fecha, nombreUnidad } from "@/lib/format";
 import { PERIODOS, resolverPeriodo } from "@/lib/periodos";
 
@@ -43,9 +45,13 @@ function Barra({ valor, max }: { valor: number; max: number }) {
 }
 
 export default async function ReportesPage({ searchParams }: { searchParams: Promise<SP> }) {
-  await exigirAdmin();
+  const yo = await exigirAdmin();
   const sp = await searchParams;
-  const periodo = resolverPeriodo(sp);
+  // Lo de la sucursal en la que se trabaja, o de todas.
+  const periodo = { ...resolverPeriodo(sp), sucursal: yo.sucursalId };
+  const sucursal = etiquetaSucursal(yo.sucursalId);
+  const porSucursal = haySucursales() && yo.sucursalId == null ? ventasPorSucursal(periodo) : [];
+  const maxSucursal = Math.max(1, ...porSucursal.map((x) => x.netas));
   const r = resumenPeriodo(periodo);
   const serie = seriePeriodo(periodo);
   const metodos = ventasPorMetodo(periodo);
@@ -54,7 +60,7 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
   const productos = ventasPorProducto(periodo);
   const categorias = ventasPorCategoria(productos);
   const sinVentas = productosSinVentas(periodo);
-  const inventario = inventarioPorCategoria();
+  const inventario = inventarioPorCategoria(yo.sucursalId);
 
   const maxSerie = Math.max(1, ...serie.puntos.map((p) => p.netas));
   const cadaCuanto = Math.ceil(serie.puntos.length / 12); // cuántas etiquetas del eje se muestran
@@ -71,7 +77,7 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
     <>
       <Encabezado
         titulo="Reportes"
-        descripcion={periodo.texto}
+        descripcion={sucursal ? `${periodo.texto} · ${sucursal}` : periodo.texto}
         acciones={
           <a href={exportar} className={btnSecundario} download>
             ⇩ Exportar a Excel
@@ -105,6 +111,38 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
           <button className={btnSecundario}>Ver</button>
         </form>
       </div>
+
+      {porSucursal.length > 0 && (
+        <Tarjeta titulo="Por sucursal" className="mb-6 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr>
+                  <th className={thCls}>Sucursal</th>
+                  <th className={`${thCls} text-right`}>Ventas</th>
+                  <th className={`${thCls} w-1/3`}>Ventas netas</th>
+                  <th className={`${thCls} text-right`}>Ganancia</th>
+                  <th className={`${thCls} text-right`}>Stock a costo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {porSucursal.map((x) => (
+                  <tr key={x.id}>
+                    <td className={`${tdCls} whitespace-nowrap font-medium text-gris-900`}>⌂ {x.sucursal}</td>
+                    <td className={`${tdCls} tabular text-right`}>{x.ventas}</td>
+                    <td className={tdCls}>
+                      <div className="tabular mb-1 font-medium">{dinero(x.netas)}</div>
+                      <Barra valor={x.netas} max={maxSucursal} />
+                    </td>
+                    <td className={`${tdCls} tabular text-right ${x.ganancia < 0 ? "text-red-700" : ""}`}>{dinero(x.ganancia)}</td>
+                    <td className={`${tdCls} tabular text-right text-gris-600`}>{dinero(x.valorStock)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Tarjeta>
+      )}
 
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Indicador

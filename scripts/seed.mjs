@@ -72,6 +72,30 @@ const productos = [
   ["EQU-001", "Termómetro digital", 9, 4, "unidad", 20, 32, 15, 5, "I-01", "Lectura en 60 segundos, con funda."],
 ];
 
+// Lotes con fecha de vencimiento (días desde hoy) para los que no son equipos. Algunos ya vencidos o por
+// vencer, para que se vean los avisos. [días hasta vencer, cantidad]; si no está aquí, se reparte solo.
+const LOTES = {
+  "MED-001": [[38, 40], [300, 100]],
+  "MED-005": [[25, 8]],
+  "MED-010": [[-5, 4], [200, 8]],
+  "MED-013": [[-15, 6], [60, 16], [400, 30]],
+  "SOL-001": [[45, 80], [500, 120]],
+  "INS-002": [[75, 18]],
+};
+function lotesDe(codigo, stock) {
+  if (LOTES[codigo]) return LOTES[codigo];
+  if (stock >= 20) {
+    const a = Math.round(stock * 0.4);
+    return [[180, a], [420, stock - a]];
+  }
+  return stock > 0 ? [[300, stock]] : [];
+}
+function enDias(dias) {
+  const d = new Date();
+  d.setDate(d.getDate() + dias);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 // [nombre, NIT, contacto, teléfono, dirección, crédito, límite (Bs), días]
 const clientes = [
   ["Farmacia Bienestar", "4512367019", "Lucía Fernández", "71234567", "Av. América 1240", 1, 5000, 30],
@@ -92,9 +116,11 @@ function claveAlAzar() {
   return `${parte()}-${crypto.randomInt(1000, 9999)}-${parte()}`;
 }
 const crearUsuarios = db.prepare("SELECT COUNT(*) AS n FROM usuarios").get().n === 0;
+// Contraseñas: al azar, o las de DEMO_CLAVE_ADMIN / DEMO_CLAVE_VENDEDOR (demo publicada en un servidor,
+// donde la base se vuelve a crear en cada reinicio y las contraseñas tienen que ser siempre las mismas).
 const usuarios = !crearUsuarios ? [] : [
-  { nombre: "Administrador (prueba)", usuario: "admin", rol: "admin", clave: claveAlAzar() },
-  { nombre: "Vendedor (prueba)", usuario: "vendedor", rol: "vendedor", clave: claveAlAzar() },
+  { nombre: "Administrador (prueba)", usuario: "admin", rol: "admin", clave: process.env.DEMO_CLAVE_ADMIN || claveAlAzar() },
+  { nombre: "Vendedor (prueba)", usuario: "vendedor", rol: "vendedor", clave: process.env.DEMO_CLAVE_VENDEDOR || claveAlAzar() },
 ];
 
 const id = (tabla, nombre) => db.prepare(`SELECT id FROM ${tabla} WHERE nombre = ?`).get(nombre).id;
@@ -105,8 +131,10 @@ db.transaction(() => {
   for (const [n, c, t] of proveedores) db.prepare("INSERT INTO proveedores (nombre, contacto, telefono) VALUES (?, ?, ?)").run(n, c, t);
 
   const insP = db.prepare(`INSERT INTO productos (codigo, nombre, descripcion, categoria_id, marca_id, proveedor_id, unidad,
-      precio_costo, precio_venta, stock, stock_minimo, ubicacion)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      precio_costo, precio_venta, stock, stock_minimo, ubicacion, controla_vencimiento)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const insL = db.prepare("INSERT INTO lotes (producto_id, sucursal_id, codigo, vence_en, stock) VALUES (?, 1, ?, ?, ?)");
+  const insML = db.prepare("INSERT INTO movimiento_lotes (movimiento_id, lote_id, cantidad) VALUES (?, ?, ?)");
   const insM = db.prepare(`INSERT INTO movimientos (producto_id, tipo, cantidad, stock_anterior, stock_resultante, nota)
     VALUES (?, 'entrada', ?, 0, ?, 'Stock inicial')`);
   for (const [codigo, nombre, cat, lab, unidad, costo, venta, stock, minimo, ubic, desc] of productos) {
@@ -114,8 +142,17 @@ db.transaction(() => {
       codigo, nombre, desc, id("categorias", categorias[cat]), id("marcas", laboratorios[lab]),
       id("proveedores", proveedores[lab === 0 ? 1 : 0][0]), unidad,
       Math.round(costo * 100), Math.round(venta * 100), stock, minimo, ubic,
+      codigo.startsWith("EQU") ? 0 : 1, // los equipos no vencen
     );
-    if (stock > 0) insM.run(r.lastInsertRowid, stock, stock);
+    const mov = stock > 0 ? insM.run(r.lastInsertRowid, stock, stock).lastInsertRowid : null;
+    if (!codigo.startsWith("EQU")) {
+      lotesDe(codigo, stock).forEach(([dias, cant], i) => {
+        const fechaLote = enDias(dias);
+        const nro = `${codigo.replace("-", "")}-${fechaLote.slice(2, 4)}${fechaLote.slice(5, 7)}${i + 1}`;
+        const l = insL.run(r.lastInsertRowid, nro, fechaLote, cant).lastInsertRowid;
+        if (mov) insML.run(mov, l, cant);
+      });
+    }
   }
 
   const insC = db.prepare(`INSERT INTO clientes (nombre, documento, contacto, telefono, direccion, credito, limite_credito, dias_credito)
@@ -131,6 +168,7 @@ db.transaction(() => {
   conf.run("direccion", "Dirección de ejemplo 123");
   conf.run("telefono", "70000000");
   conf.run("mensaje_ticket", "Gracias por su compra");
+  conf.run("modulo_lotes", "1");
 
   // Una cotización de ejemplo para la primera farmacia.
   const items = [["MED-001", 10], ["MED-004", 5], ["INS-001", 3], ["SOL-001", 24]];

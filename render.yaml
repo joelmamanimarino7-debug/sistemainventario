@@ -1,0 +1,22 @@
+# Demo del sistema en Render (plan gratuito). Ver docs/render.md.
+# Render pide las dos contraseñas de prueba al crear el servicio (sync: false).
+services:
+  - type: web
+    name: demo-inventario
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: npm ci --no-audit --no-fund && npm run build
+    startCommand: node scripts/demo-render.mjs
+    healthCheckPath: /login
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MODO_DEMO
+        value: "1"
+      - key: EN_SERVIDOR
+        value: "1"
+      - key: DEMO_CLAVE_ADMIN
+        sync: false
+      - key: DEMO_CLAVE_VENDEDOR
+        sync: false

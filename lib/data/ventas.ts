@@ -21,6 +21,8 @@ export type Venta = {
   cliente_documento: string | null;
   vence_en: string | null; // ventas a crédito: fecha límite de pago
   cotizacion_id: number | null;
+  sucursal_id: number;
+  sucursal: string;
 };
 
 export type VentaDetalle = {
@@ -55,11 +57,20 @@ const SELECT = `
     (SELECT IFNULL(SUM(ROUND(d.cantidad * d.costo_unitario)),0) FROM venta_detalle d WHERE d.venta_id = v.id) AS costo,
     (SELECT IFNULL(SUM(dv.total),0) FROM devoluciones dv WHERE dv.venta_id = v.id) AS devuelto,
     (SELECT u.nombre FROM usuarios u WHERE u.id = v.usuario_id) AS vendedor,
-    (SELECT c.documento FROM clientes c WHERE c.id = v.cliente_id) AS cliente_documento
+    (SELECT c.documento FROM clientes c WHERE c.id = v.cliente_id) AS cliente_documento,
+    (SELECT s.nombre FROM sucursales s WHERE s.id = v.sucursal_id) AS sucursal
   FROM ventas v
 `;
 
-export type FiltrosVentas = { desde?: string; hasta?: string; metodo?: string; pagina?: number; porPagina?: number };
+export type FiltrosVentas = {
+  desde?: string;
+  hasta?: string;
+  metodo?: string;
+  /** Solo las de una sucursal (sin poner o null = todas). */
+  sucursal?: number | null;
+  pagina?: number;
+  porPagina?: number;
+};
 
 function where(f: FiltrosVentas) {
   const w: string[] = [];
@@ -75,6 +86,10 @@ function where(f: FiltrosVentas) {
   if (f.metodo) {
     w.push("v.metodo_pago = ?");
     params.push(f.metodo);
+  }
+  if (f.sucursal != null) {
+    w.push("v.sucursal_id = ?");
+    params.push(f.sucursal);
   }
   return { sql: w.length ? `WHERE ${w.join(" AND ")}` : "", params };
 }

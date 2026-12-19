@@ -8,16 +8,18 @@ import { db, ErrorNegocio } from "@/lib/db";
 import { centavos, type EstadoForm, mensajeError, texto } from "@/lib/forms";
 import { dinero } from "@/lib/format";
 import { ajustesRespaldo, crearRespaldo } from "@/lib/respaldos";
+import { sucursalParaOperar } from "@/lib/sucursales";
 
 export async function abrirCaja(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
   try {
     const yo = await usuarioDeAccion();
     const monto = centavos(fd, "monto_inicial") ?? 0;
     if (Number.isNaN(monto) || monto < 0) return { error: "Escribe un monto válido (0 si la caja empieza vacía).", campos: { monto_inicial: "Monto no válido." } };
+    const sucursalId = sucursalParaOperar(yo, "abrir la caja");
     try {
-      db.prepare("INSERT INTO cajas (abierta_por, monto_inicial) VALUES (?, ?)").run(yo.id, monto);
+      db.prepare("INSERT INTO cajas (abierta_por, monto_inicial, sucursal_id) VALUES (?, ?, ?)").run(yo.id, monto, sucursalId);
     } catch (e) {
-      if (String((e as Error).message).includes("UNIQUE")) throw new ErrorNegocio("Ya hay una caja abierta.");
+      if (String((e as Error).message).includes("UNIQUE")) throw new ErrorNegocio("Ya hay una caja abierta en esta sucursal.");
       throw e;
     }
   } catch (e) {
@@ -38,8 +40,9 @@ export async function registrarMovimientoCaja(_prev: EstadoForm, fd: FormData): 
     if (!motivo) campos.motivo = "Indica el motivo.";
     if (Object.keys(campos).length) return { error: "Revisa los campos marcados.", campos };
 
+    const sucursalId = sucursalParaOperar(yo, "mover efectivo de la caja");
     db.transaction(() => {
-      const caja = db.prepare("SELECT id, monto_inicial FROM cajas WHERE estado = 'abierta'").get() as
+      const caja = db.prepare("SELECT id, monto_inicial FROM cajas WHERE estado = 'abierta' AND sucursal_id = ?").get(sucursalId) as
         | { id: number; monto_inicial: number }
         | undefined;
       if (!caja) throw new ErrorNegocio("La caja está cerrada.");
@@ -78,10 +81,12 @@ export async function cerrarCaja(_prev: EstadoForm, fd: FormData): Promise<Estad
     const nota = texto(fd, "nota_cierre");
 
     db.transaction(() => {
-      const caja = db.prepare("SELECT id, estado, monto_inicial FROM cajas WHERE id = ?").get(cajaId) as
-        | { id: number; estado: string; monto_inicial: number }
+      const caja = db.prepare("SELECT id, estado, monto_inicial, sucursal_id FROM cajas WHERE id = ?").get(cajaId) as
+        | { id: number; estado: string; monto_inicial: number; sucursal_id: number }
         | undefined;
       if (!caja) throw new ErrorNegocio("La caja no existe.");
+      // Un vendedor solo cierra la caja de su sucursal.
+      if (yo.rol !== "admin" && caja.sucursal_id !== yo.sucursalId) throw new ErrorNegocio("Esta caja es de otra sucursal.");
       if (caja.estado !== "abierta") throw new ErrorNegocio("Esta caja ya fue cerrada.");
       const resumen = calcularResumen(caja.id, caja.monto_inicial);
       db.prepare(

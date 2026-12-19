@@ -6,6 +6,8 @@ import { idCajaAbierta } from "@/lib/caja";
 import { MOTIVOS_DEVOLUCION } from "@/lib/config";
 import { db, ErrorNegocio, redondear, registrarMovimiento } from "@/lib/db";
 import { mensajeError } from "@/lib/forms";
+import { lotesParaAnular, lotesParaDevolver } from "@/lib/lotes";
+import { sucursalParaOperar } from "@/lib/sucursales";
 import type { ResultadoOperacion } from "./entradas";
 
 export type RenglonDevolucion = { ventaDetalleId: number; cantidad: number; reingresa: boolean };
@@ -36,9 +38,12 @@ export async function registrarDevolucion(datos: {
     const renglones = datos.renglones.filter((r) => r.cantidad > 0);
     if (!renglones.length) throw new ErrorNegocio("Indica cuánto se devuelve de al menos un producto.");
 
+    // Se devuelve en la sucursal donde está el cliente (puede no ser la de la venta): el dinero sale
+    // de su caja y lo devuelto entra a su stock.
+    const sucursalId = sucursalParaOperar(yo, "registrar devoluciones");
     const id = db.transaction(() => {
       // El dinero se devuelve desde la caja abierta (aunque la venta sea de otro día).
-      const cajaId = idCajaAbierta("registrar devoluciones");
+      const cajaId = idCajaAbierta(sucursalId, "registrar devoluciones");
       const venta = db.prepare("SELECT id, subtotal, total, estado FROM ventas WHERE id = ?").get(datos.ventaId) as
         | { id: number; subtotal: number; total: number; estado: string }
         | undefined;
@@ -80,8 +85,8 @@ export async function registrarDevolucion(datos: {
       }
 
       const dv = db
-        .prepare("INSERT INTO devoluciones (venta_id, motivo, nota, total, usuario_id, caja_id) VALUES (?, ?, ?, ?, ?, ?)")
-        .run(venta.id, datos.motivo, datos.nota?.trim() || null, total, yo.id, cajaId);
+        .prepare("INSERT INTO devoluciones (venta_id, motivo, nota, total, usuario_id, caja_id, sucursal_id) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .run(venta.id, datos.motivo, datos.nota?.trim() || null, total, yo.id, cajaId, sucursalId);
       const devolucionId = Number(dv.lastInsertRowid);
       const ins = db.prepare(
         `INSERT INTO devolucion_detalle (devolucion_id, venta_detalle_id, producto_id, cantidad, importe, costo_unitario, reingresa)
@@ -92,8 +97,11 @@ export async function registrarDevolucion(datos: {
         if (i.reingresa) {
           registrarMovimiento({
             productoId: i.l.producto_id,
+            sucursalId,
             tipo: "devolucion",
             cantidad: i.cant,
+            // Medicamentos: vuelve al mismo lote (misma fecha de vencimiento) del que salió.
+            lotesExactos: lotesParaDevolver(venta.id, i.l.producto_id, sucursalId, i.cant),
             ventaId: venta.id,
             devolucionId,
             nota: datos.motivo,
@@ -119,7 +127,9 @@ export async function anularVenta(fd: FormData) {
   const yo = await exigirAdmin();
   const ventaId = Number(fd.get("id"));
   db.transaction(() => {
-    const venta = db.prepare("SELECT estado FROM ventas WHERE id = ?").get(ventaId) as { estado: string } | undefined;
+    const venta = db.prepare("SELECT estado, sucursal_id FROM ventas WHERE id = ?").get(ventaId) as
+      | { estado: string; sucursal_id: number }
+      | undefined;
     if (!venta) throw new ErrorNegocio("La venta no existe.");
     if (venta.estado !== "completada") throw new ErrorNegocio("La venta ya está anulada.");
     if (db.prepare("SELECT 1 FROM devoluciones WHERE venta_id = ?").get(ventaId))
@@ -131,8 +141,10 @@ export async function anularVenta(fd: FormData) {
     for (const l of lineas) {
       registrarMovimiento({
         productoId: l.producto_id,
+        sucursalId: venta.sucursal_id, // vuelve al stock de la sucursal donde se vendió
         tipo: "devolucion",
         cantidad: l.cantidad,
+        lotesExactos: lotesParaAnular({ ventaId }, l.producto_id, "venta", l.cantidad),
         ventaId,
         nota: "Venta anulada",
         usuario: yo.nombre,

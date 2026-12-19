@@ -13,6 +13,9 @@ import { Aviso, Dato, Encabezado, Etiqueta, Tarjeta, Vacio } from "@/components/
 import { listarMovimientos } from "@/lib/data/movimientos";
 import { obtenerProducto, variantesDeGrupo } from "@/lib/data/productos";
 import { TallasPrenda } from "@/components/TallasPrenda";
+import { TarjetaLotes } from "@/components/Lotes";
+import { lotesDeProducto } from "@/lib/lotes";
+import { etiquetaSucursal, haySucursales, stockPorSucursal } from "@/lib/sucursales";
 import { valorCodigoBarras } from "@/lib/etiquetas";
 import { cantidad, dinero, fecha, medidas, nombreUnidad } from "@/lib/format";
 
@@ -29,11 +32,15 @@ export default async function ProductoPage({
   const admin = yo.rol === "admin";
   const { id } = await params;
   const sp = await searchParams;
-  const p = obtenerProducto(Number(id));
+  const p = obtenerProducto(Number(id), yo.sucursalId);
   if (!p) notFound();
 
-  const variantes = p.grupo_id ? variantesDeGrupo(p.grupo_id) : [];
-  const { movimientos, total } = listarMovimientos({ productoId: p.id, porPagina: 30 });
+  const conSucursales = haySucursales();
+  const sucursal = etiquetaSucursal(yo.sucursalId);
+  const porSucursal = conSucursales ? stockPorSucursal(p.id) : [];
+  const variantes = p.grupo_id ? variantesDeGrupo(p.grupo_id, yo.sucursalId) : [];
+  const lotes = p.controla_vencimiento ? lotesDeProducto(p.id, yo.sucursalId) : null;
+  const { movimientos, total } = listarMovimientos({ productoId: p.id, porPagina: 30, sucursal: yo.sucursalId });
   const ganancia = p.precio_venta - p.precio_costo;
   const margen = p.precio_venta > 0 ? Math.round((ganancia / p.precio_venta) * 1000) / 10 : 0;
 
@@ -107,7 +114,9 @@ export default async function ProductoPage({
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Tarjeta className="p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gris-500">Stock</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gris-500">
+            {sucursal ? (yo.sucursalId == null ? "Stock total" : `Stock en ${sucursal}`) : "Stock"}
+          </p>
           <p className="tabular mt-1 font-display text-3xl font-semibold text-gris-900">
             {cantidad(p.stock)} <span className="text-base font-normal text-gris-500">{nombreUnidad(p.stock, p.unidad)}</span>
           </p>
@@ -137,6 +146,39 @@ export default async function ProductoPage({
           </p>
         </Tarjeta>
       </div>
+
+      {porSucursal.length > 0 && (
+        <Tarjeta titulo="Stock por sucursal" className="mb-6 overflow-hidden">
+          <div className="grid grid-cols-2 divide-x divide-y divide-gris-100 sm:grid-cols-4">
+            {porSucursal.map((s) => (
+              <div key={s.id} className={`p-4 ${s.id === yo.sucursalId ? "bg-acento-50/50" : ""}`}>
+                <p className="truncate text-sm text-gris-600">⌂ {s.nombre}</p>
+                <p className={`tabular mt-0.5 font-display text-2xl font-semibold ${s.stock <= 0 ? "text-red-700" : "text-gris-900"}`}>
+                  {cantidad(s.stock)}
+                </p>
+                {s.stock > 0 && s.stock <= p.stock_minimo && <p className="text-xs text-amber-800">Stock bajo</p>}
+              </div>
+            ))}
+          </div>
+          {admin && p.activo === 1 && (
+            <div className="border-t border-gris-100 px-4 py-2 text-right">
+              <Link href={`/traspasos/nuevo?producto=${p.id}`} className="text-sm text-acento-700 hover:underline">
+                ⇄ Pasar a otra sucursal
+              </Link>
+            </div>
+          )}
+        </Tarjeta>
+      )}
+
+      {lotes && (
+        <TarjetaLotes
+          lotes={lotes}
+          unidad={nombreUnidad(2, p.unidad)}
+          admin={admin}
+          conSucursal={conSucursales && yo.sucursalId == null}
+          volver={`/productos/${p.id}`}
+        />
+      )}
 
       {variantes.length > 0 && <TallasPrenda actualId={p.id} grupoId={p.grupo_id!} variantes={variantes} admin={admin} />}
 
@@ -201,7 +243,7 @@ export default async function ProductoPage({
           {movimientos.length === 0 ? (
             <Vacio titulo="Sin movimientos todavía" texto="Aquí aparecerán las entradas, ventas, ajustes y devoluciones de este producto." />
           ) : (
-            <TablaMovimientos movimientos={movimientos} conProducto={false} />
+            <TablaMovimientos movimientos={movimientos} conProducto={false} conSucursal={conSucursales && yo.sucursalId == null} />
           )}
         </Tarjeta>
       </div>
