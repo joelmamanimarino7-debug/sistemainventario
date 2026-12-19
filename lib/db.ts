@@ -17,16 +17,32 @@ function abrir(): Database.Database {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   // timeout: si otro proceso tiene la base ocupada, esperar hasta 15 s en vez de fallar.
   const db = new Database(DB_PATH, { timeout: 15_000 });
-  db.pragma("journal_mode = WAL");
+  // Con una base nueva, varios procesos a la vez (next build) pueden chocar al activar WAL o al crear el
+  // esquema: en vez de fallar con «database is locked», se espera un momento y se reintenta.
+  conReintentos(() => db.pragma("journal_mode = WAL"));
   db.pragma("foreign_keys = ON");
 
   // Varios procesos pueden abrir la base al mismo tiempo (por ejemplo, `next build` usa varios).
   // La creación y actualización del esquema va en una transacción IMMEDIATE: SQLite deja pasar
   // a un solo proceso a la vez y los demás esperan su turno. Cuando cada uno entra, vuelve a
   // revisar qué falta, así nunca se intenta agregar dos veces la misma columna.
-  reconstruirTablas(db);
-  db.transaction(() => prepararEsquema(db)).immediate();
+  conReintentos(() => reconstruirTablas(db));
+  conReintentos(() => db.transaction(() => prepararEsquema(db)).immediate());
   return db;
+}
+
+/** Repite `fn` si la base está ocupada por otro proceso (hasta 30 s), con esperas cortas al azar. */
+function conReintentos<T>(fn: () => T): T {
+  const limite = Date.now() + 30_000;
+  for (;;) {
+    try {
+      return fn();
+    } catch (e) {
+      const ocupada = /SQLITE_BUSY|SQLITE_LOCKED/.test(String((e as { code?: string }).code)) || /database is locked/i.test(String(e));
+      if (!ocupada || Date.now() > limite) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 + Math.floor(Math.random() * 200));
+    }
+  }
 }
 
 /**
